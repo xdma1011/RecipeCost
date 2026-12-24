@@ -156,8 +156,8 @@
       <p class="mad">اشتريت ${nInput('q', quick.q, 'aria-label="كمية الشراء"')} ${unitSel('unit', quick.unit, Object.keys(UNITS))} بـ ${nInput('p', quick.p, 'aria-label="سعر الشراء بالدينار"')} دينار، وبحط على الحبة ${nInput('use', quick.use, 'aria-label="الكمية بالحبة"')} ${unitSel('uunit', quick.uunit, RC.unitsFor({ unit: quick.unit }))}</p>
       <div class="hero-out" id="qOut" aria-live="polite"></div>
       <button class="btn on-hero" data-act="quick-save">${ic('plus')}احفظها كمكوّن</button></section>
-      ${empty ? `<section class="card start"><h2>كيف بتمشي؟</h2><ol><li><b>المكونات</b><span>شو اشتريت، كم الكمية، وبكم.</span></li><li><b>الأصناف</b><span>كم غرام من كل مكوّن بالحبة، وكم دقيقة بالفرن.</span></li><li><b>العروض</b><span>6 بطاطا + 6 سبانخ: كم بتكلّف وكم بتربح.</span></li></ol>
-        <div class="row"><button class="btn main" data-act="new-ing">${ic('plus')}أول مكوّن</button><button class="btn" data-act="demo">جرّب مثال جاهز</button></div></section>` : ''}
+      ${empty ? `<section class="card start"><h2>ثلاث خطوات وبس</h2><ol><li><b>شو حطيت؟</b><span>كل مكوّن: كم حطيت منه، وبكم اشتريته.</span></li><li><b>كم حبة طلعت؟</b><span>عدّ الحبات اللي طلعت من الطبخة.</span></li><li><b>النتيجة</b><span>كلفة الحبة بالضبط، واقتراح بكم تبيعها.</span></li></ol>
+        <div class="row"><button class="btn main" data-act="new-batch">${ic('plus')}ابدأ أول طبخة</button><button class="btn" data-act="demo">جرّب مثال جاهز</button></div></section>` : `<button class="btn main wide" data-act="new-batch">${ic('plus')}طبخة جديدة</button>`}
       ${gasOk ? '' : `<button class="card gascta" data-act="gas"><span class="blob">${ic('flame')}</span><span><b>عرّفني على جرة الغاز</b><small>سعرها ووزنها ونوع فرنك، وبيصير الغاز محسوب بالتقدير على كل حبة.</small></span>${ic('go')}</button>`}
       ${empty ? '' : `<section class="stats"><div class="card"><small>متوسط الربح من سعر البيع</small><strong>${avg == null ? '—' : pc(avg)}</strong></div><div class="card"><small>أصناف محسوبة</small><strong>${num(ok.length + '/' + prods.length)}</strong></div></section>
       ${look.length ? `<h2 class="sec">بدها انتباهك</h2><div class="card list">${look.slice(0, 6).map(p => `<button data-act="open-rec" data-id="${p.r.id}"><span class="em">${esc(p.r.emoji)}</span><b>${esc(p.r.name)}</b>${pill(p.st)}</button>`).join('')}</div>` : ''}
@@ -220,6 +220,10 @@
   }
   function go(t) { tab = t; q = ''; try { sessionStorage.setItem('rc:tab', t); } catch (e) { /* عادي */ } draw(); scrollTo(0, 0); $('#main').classList.remove('in'); void $('#main').offsetWidth; $('#main').classList.add('in'); }
 
+  const GUESS = [['pack', /علب|كيس|اكياس|كرتون|ورق|تغليف|ستيكر|صحن/], ['flour', /طحين|نشا|خمير|سميد|بيكنج|باودر|شوفان|زانثان|رز|ذره/], ['dairy', /جبن|حليب|لبن|زبد|قشط|بيض|كريم/], ['meat', /لحم|دجاج|جاج|سجق|مرتديلا|تونا|سمك/],
+    ['sweet', /سكر|عسل|شوكولا|دبس|فانيلا|كاكاو|تمر/], ['fat', /زيت|سمن|ملح|بهار|فلفل|سماق|زعتر|كمون|سمسم/]];
+  const guessCat = name => (GUESS.find(g => g[1].test(norm(name))) || ['veg'])[0];
+
   /* ───── نافذة المكوّن ───── */
   function editIng(id, preset, done) {
     const old = id && calc.ings.get(id), d = old ? { ...old } : { id: Store.uid(), name: '', cat: 'dairy', price: null, qty: 1, unit: 'kg', waste: null, gpu: null, gf: '', hist: [], ...preset };
@@ -236,11 +240,12 @@
         <div class="two">${field('الكمية اللي اشتريتها', 'qty', d.qty)}<label class="fld"><span>الوحدة</span><span class="box">${unitSel('unit', d.unit, Object.keys(UNITS))}</span></label></div>
         ${field('دفعت عليها كلها', 'price', d.price, { suf: 'دينار', ph: '4' })}
         <div class="calcbar" data-out aria-live="polite">${out()}</div>
+        <details class="more" ${old && (pos(d.waste) || pos(d.gpu)) ? 'open' : ''}><summary>تفاصيل أكثر (مش ضرورية)</summary>
         <div class="fld"><span>النوع</span><div class="chips">${CATS.filter(c => c.id !== 'ops').map(c => `<button type="button" data-act="cat" data-v="${c.id}" aria-pressed="${c.id === d.cat}">${dot(c.id)}${c.ar}</button>`).join('')}</div></div>
         <div class="fld"><span>الغلوتن</span>${seg('gf', d.gf, [['yes', 'خالي'], ['', 'مش متأكد'], ['no', 'فيه غلوتن']])}</div>
         ${field('هدر (قشر، تنظيف)', 'waste', d.waste, { suf: '%', hint: 'كيلو بطاطا بيطلع منه 850 غرام بعد القشر = هدر 15%.' })}
         <div data-gpu>${gpu()}</div>
-        ${old && old.hist.length > 1 ? `<div class="fld"><span>أسعاره قبل</span><div class="hist">${[...old.hist].reverse().slice(0, 6).map(h => `<span>${num(new Date(h.at).toLocaleDateString('en-GB'))}<b>${num(trim(h.p, 3))} د.أ</b>${num(trim(h.q, 3))} ${UNITS[h.n].ar}</span>`).join('')}</div></div>` : ''}
+        ${old && old.hist.length > 1 ? `<div class="fld"><span>أسعاره قبل</span><div class="hist">${[...old.hist].reverse().slice(0, 6).map(h => `<span>${num(new Date(h.at).toLocaleDateString('en-GB'))}<b>${num(trim(h.p, 3))} د.أ</b>${num(trim(h.q, 3))} ${UNITS[h.n].ar}</span>`).join('')}</div></div>` : ''}</details>
         ${nUsed ? `<p class="note">داخل بـ: ${[...used.recs, ...used.offers].map(r => esc(r.name)).join('، ')}</p>` : ''}`,
       foot: `<button class="btn main" data-act="save">حفظ</button>${old ? `<button class="btn ghost" data-act="del" aria-label="حذف المكوّن">${ic('trash')}</button>` : ''}`,
       onInput(el, s) {
@@ -250,7 +255,7 @@
         $('[data-out]', s.el).innerHTML = out();
       },
       async onAct(a, b, s) {
-        if (a === 'cat') { d.cat = b.dataset.v; setSeg(b); }
+        if (a === 'cat') { d.cat = b.dataset.v; d.catSet = 1; setSeg(b); }
         if (a === 'seg') { d.gf = b.dataset.v; setSeg(b); }
         if (a === 'del') {
           if (nUsed) return toast('ما بينحذف: داخل بأصناف أو عروض. شيله منها أول.');
@@ -264,7 +269,8 @@
           if (calc.live('ings').some(i => i.id !== d.id && norm(i.name) === norm(d.name)) && !await confirmBox('الاسم موجود', `عندك مكوّن ثاني اسمه «${d.name}».`, 'احفظه على كل حال')) return;
           const changed = !old || old.price !== d.price || old.qty !== d.qty || old.unit !== d.unit, before = old ? RC.baseCost(old) : null, now = RC.baseCost(d);
           if (changed) d.hist = [...d.hist, { p: d.price, q: d.qty, n: d.unit, at: Date.now() }];
-          delete d.demo;
+          if (!old && !d.catSet && !(preset && preset.cat)) d.cat = guessCat(d.name); // النوع مخبّى بالتفاصيل، فبنخمّنه من الاسم
+          delete d.demo; delete d.catSet;
           if (!save(() => Store.put('ings', d))) return;
           s.close();
           const hitN = old ? calc.affected(d.id).filter(r => r.kind === 'product').length : 0;
@@ -304,14 +310,15 @@
 
   /* ───── نافذة الوصفة ───── */
   function editRec(id, preset) {
-    const old = id && calc.recs.get(id), d = structuredClone(old || { id: Store.uid(), name: '', emoji: '🥟', kind: recKind, yield: recKind === 'base' ? null : 1, yunit: recKind === 'base' ? 'g' : 'pc', lines: [], mins: null, mper: null, gmins: null, gper: null, other: null, price: null, ...preset });
+    const old = id && calc.recs.get(id), d = structuredClone(old || { id: Store.uid(), name: '', emoji: '🥟', kind: recKind, yield: null, yunit: recKind === 'base' ? 'g' : 'pc', lines: [], mins: null, mper: null, gmins: null, gper: null, other: null, price: null, ...preset });
     const was = JSON.stringify(d), usedBy = old ? calc.uses('r', id) : { recs: [], offers: [] };
     const U = () => UNITS[d.yunit].ar;
     const yieldBox = () => d.kind === 'base'
       ? `<div class="two">${field('المقادير بتطلّع', 'yield', d.yield, { hint: 'الوزن بعد التحضير، مش مجموع المكونات.' })}<label class="fld"><span>الوحدة</span><span class="box">${unitSel('yunit', d.yunit, Object.keys(UNITS))}</span></label></div>`
-      : field('المقادير اللي فوق بتطلّع كم حبة؟', 'yield', d.yield, { suf: 'حبة', hint: 'عدّ الحبات السليمة اللي طلعت معك فعلاً (المحروق والمكسور ما بينحسب)، وهيك بتطلع كلفة الحبة بالضبط. خليها 1 إذا المقادير لحبة وحدة.' });
-    const times = () => `<div class="fld"><span>${ic('flame')}الغاز</span><div class="phrase">الفرن بيشتغل ${nInput('gmins', d.gmins, 'aria-label="دقايق الفرن"')} دقيقة وبيوسع ${nInput('gper', d.gper, 'aria-label="كم بيوسع الفرن"')} ${U()} بالمرة</div><small>احسب التسخين كمان. <button type="button" class="link" data-act="gas">${RC.gas(S()).minute == null ? 'عبّي بيانات الجرة' : 'بيانات الجرة'}</button></small></div>
-      <div class="fld"><span>الشغل (اختياري)</span><div class="phrase">بـ ${nInput('mins', d.mins, 'aria-label="دقايق الشغل"')} دقيقة بنجهّز ${nInput('mper', d.mper, 'aria-label="كم بنجهز"')} ${U()}</div><small>سعر ساعة الشغل من الإعدادات.</small></div>
+      : field('كم حبة طلعت معك؟', 'yield', d.yield, { suf: 'حبة', hint: 'عدّ الحبات السليمة بس، وهيك بتطلع كلفة الحبة بالضبط.' });
+    const gasFld = () => `<div class="fld"><span>${ic('flame')}الفرن (اختياري)</span><div class="phrase">الفرن اشتغل ${nInput('gmins', d.gmins, 'aria-label="دقايق الفرن"')} دقيقة لهالمقادير كلها</div><small>احسب التسخين كمان. <button type="button" class="link" data-act="gas">${RC.gas(S()).minute == null ? 'عبّي سعر جرة الغاز مرة وحدة' : 'بيانات الجرة'}</button></small></div>`;
+    const times = () => `<div class="fld"><span>الفرن ما بيوسعها كلها مرة وحدة؟</span><div class="phrase">بيوسع ${nInput('gper', d.gper, 'aria-label="كم بيوسع الفرن"')} ${U()} بالمرة</div><small>وقتها دقايق الفرن اللي فوق بتنحسب لخبزة وحدة. اتركها فاضية إذا الدقايق للمقادير كلها.</small></div>
+      <div class="fld"><span>الشغل</span><div class="phrase">بـ ${nInput('mins', d.mins, 'aria-label="دقايق الشغل"')} دقيقة بنجهّز ${nInput('mper', d.mper, 'aria-label="كم بنجهز"')} ${U()}</div><small>اترك الخانة الثانية فاضية إذا الدقايق للمقادير كلها. سعر ساعة الشغل من الإعدادات.</small></div>
       ${field('مصروف ثاني على المقادير كلها (اختياري)', 'other', d.other, { suf: 'دينار' })}`;
     const lines = () => { const c = calc.draft(d); return d.lines.map((l, i) => lineRow(l, i, c.lines[i], 'lines')).join('') || '<p class="note">ضيف أول مكوّن: الطحين مثلاً.</p>'; };
     const foot = () => {
@@ -323,12 +330,14 @@
     sheet({
       title: old ? 'تعديل الوصفة' : d.kind === 'base' ? 'تحضيرة جديدة' : 'صنف جديد', cls: 'tall', dirty: () => JSON.stringify(d) !== was,
       body: `<label class="fld"><span>الاسم</span><span class="box"><input data-f="name" maxlength="80" value="${esc(d.name)}" placeholder="${d.kind === 'base' ? 'عجينة المعجنات' : 'معجنة بطاطا'}" autocomplete="off"></span></label>
+        <h3>شو حطيت؟</h3><div data-lines>${lines()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف مكوّن</button>
+        ${calc.live('recs').some(r => r.kind === 'base') ? '<p class="note">عندك عجينة محفوظة؟ ضيفها واختار وحدتها «طبخة كاملة».</p>' : ''}
+        <div data-yield>${yieldBox()}</div><div data-gasf>${gasFld()}</div>
+        <details class="more" ${d.kind === 'base' || pos(d.gper) || pos(d.mins) || pos(d.other) ? 'open' : ''}><summary>تفاصيل أكثر (مش ضرورية)</summary>
         ${emojiRow(d.emoji)}
         ${seg('kind', d.kind, [['product', 'صنف للبيع'], ['base', 'تحضيرة (عجينة، حشوة)']])}
-        <h3>المقادير</h3><div data-lines>${lines()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف مكوّن أو تحضيرة</button>
-        <p class="note">عجنت العجينة كلها؟ ضيفها واختار وحدتها «طبخة كاملة»، واكتب الحشوة كلها، وتحت اكتب كم حبة طلعت.</p>
-        <div data-yield>${yieldBox()}</div><h3>الغاز والشغل</h3><div data-times>${times()}</div>
-        <div data-price>${d.kind === 'product' ? field('سعر بيعك للحبة (اختياري)', 'price', d.price, { suf: 'دينار' }) : ''}</div>`,
+        <div data-times>${times()}</div>
+        <div data-price>${d.kind === 'product' ? field('سعر بيعك للحبة (اختياري)', 'price', d.price, { suf: 'دينار' }) : ''}</div></details>`,
       foot: `<div data-foot>${foot()}</div><button class="btn main" data-act="save">حفظ</button>`,
       onInput(el, s) {
         const f = el.dataset.f; if (!f) return;
@@ -343,13 +352,14 @@
         if (a === 'emoji') { d.emoji = b.dataset.v; setSeg(b); }
         if (a === 'seg' && b.dataset.v !== d.kind) {
           if (usedBy.recs.length || usedBy.offers.length) return toast('ما بيتغيّر نوعه وهو داخل بأصناف أو عروض');
-          d.kind = b.dataset.v; setSeg(b); d.yunit = d.kind === 'base' ? 'g' : 'pc'; d.yield = d.kind === 'base' ? null : 1;
+          d.kind = b.dataset.v; setSeg(b); d.yunit = d.kind === 'base' ? 'g' : 'pc'; d.yield = null;
           if (d.kind === 'base') d.price = null;
           $('[data-yield]', s.el).innerHTML = yieldBox(); $('[data-times]', s.el).innerHTML = times();
           $('[data-price]', s.el).innerHTML = d.kind === 'product' ? field('سعر بيعك للحبة (اختياري)', 'price', d.price, { suf: 'دينار' }) : ''; refresh(s);
         }
-        if (a === 'gas') gasSheet(() => { $('[data-times]', s.el).innerHTML = times(); refresh(s); });
+        if (a === 'gas') gasSheet(() => { $('[data-gasf]', s.el).innerHTML = gasFld(); refresh(s); });
         if (a === 'rm') { d.lines.splice(+b.dataset.i, 1); redraw(s); }
+        if (a === 'add' && !calc.live('ings').length && !calc.live('recs').some(r => r.kind === 'base')) return editIng(null, {}, x => { d.lines.push(newLine('i', x)); redraw(s); focusLast(s); }); // أول مكوّن: بدون قائمة فاضية
         if (a === 'add') pick({ title: 'شو بتحط؟', bases: true, forId: d.id, onPick: (t, x) => { d.lines.push(newLine(t, x)); redraw(s); focusLast(s); } });
         if (a === 'save') {
           d.name = d.name.trim();
@@ -603,7 +613,7 @@
 
   /* ───── الكبسات ───── */
   const ACT = {
-    tab: b => go(b.dataset.v), 'new-ing': () => editIng(), 'edit-ing': b => editIng(b.dataset.id), 'new-rec': () => editRec(), 'open-rec': b => openRec(b.dataset.id), 'new-offer': () => calc.live('recs').some(r => r.kind === 'product') ? editOffer() : toast('ضيف أصناف أول، بعدين اجمعها بعرض'), 'open-offer': b => openOffer(b.dataset.id),
+    tab: b => go(b.dataset.v), 'new-ing': () => editIng(), 'edit-ing': b => editIng(b.dataset.id), 'new-rec': () => editRec(), 'new-batch': () => { recKind = 'product'; editRec(); }, 'open-rec': b => openRec(b.dataset.id), 'new-offer': () => calc.live('recs').some(r => r.kind === 'product') ? editOffer() : toast('ضيف أصناف أول، بعدين اجمعها بعرض'), 'open-offer': b => openOffer(b.dataset.id),
     gas: () => gasSheet(), demo: () => { if (save(demo)) { go('recs'); toast('هاي أسعار مثال، غيّرها لأسعارك'); } },
     'demo-clear': async () => { if (await confirmBox('مسح المثال؟', 'شغلك ما بيتأثر، وأي مكوّن مثال داخل بوصفاتك بيضل.', 'امسحه', true)) save(clearDemo); },
     'quick-save': () => editIng(null, { price: quick.p, qty: quick.q, unit: quick.unit }),

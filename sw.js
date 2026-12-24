@@ -1,5 +1,5 @@
 /* في نت: آخر نسخة من الموقع. ما في نت: آخر نسخة كاملة محفوظة. ملف جديد؟ ضيفه لـ FILES. */
-const CACHE = 'recipe-cost-v2';
+const CACHE = 'recipe-cost-v3';
 const FILES = ['index.html', 'manifest.webmanifest', 'css/app.css', 'js/calc.js', 'js/store.js', 'js/app.js',
   'fonts/baloo-ar.woff2', 'fonts/baloo-la.woff2', 'fonts/plex-ar-400.woff2', 'fonts/plex-la-400.woff2', 'fonts/plex-ar-600.woff2', 'fonts/plex-la-600.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable.png', 'icons/apple-touch-icon.png'];

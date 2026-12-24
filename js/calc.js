@@ -118,13 +118,12 @@
       let labor = 0, gasCost = 0;
       if (pos(r.mins)) {
         if (!pos(set.hour)) issues.push('سعر ساعة الشغل ناقص بالإعدادات');
-        if (!pos(r.mper)) issues.push('وقت الشغل بيطلّع كم؟');
-        if (pos(set.hour) && pos(r.mper)) labor = r.mins / 60 * set.hour / r.mper * y;
+        // بدون mper / gper: الدقايق للمقادير كلها
+        if (pos(set.hour)) labor = r.mins / 60 * set.hour * (pos(r.mper) ? y / r.mper : 1);
       }
       if (pos(r.gmins)) {
         if (g.minute == null) issues.push('بيانات جرة الغاز ناقصة بالإعدادات');
-        if (!pos(r.gper)) issues.push('الفرن بيوسع كم بالمرة؟');
-        if (g.minute != null && pos(r.gper)) gasCost = r.gmins * g.minute / r.gper * y;
+        if (g.minute != null) gasCost = r.gmins * g.minute * (pos(r.gper) ? y / r.gper : 1);
       }
       const mat = lines.reduce((s, l) => s + l.cost, 0);
       const other = nn(r.other) ? r.other : 0, ops = labor + gasCost + other;
