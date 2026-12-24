@@ -1,0 +1,634 @@
+/* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
+(function () {
+  'use strict';
+  const { UNITS, CATS, parseNum } = RC;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+  const pos = n => typeof n === 'number' && n > 0;
+  const EMOJI = ['🥟', '🥧', '🧀', '🥔', '🥬', '🍗', '🥩', '🍕', '🥐', '🥖', '🍞', '🫓', '🧁', '🍰', '🍪', '🎂', '🍫', '🥪', '🌯', '🧆', '🍅', '🥚', '🌽', '🥗', '🥣', '☕', '📦', '🎁'];
+  const P = {
+    home: '<path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5"/>', ings: '<path d="M6 8.5h12l1 11.5H5L6 8.5ZM8 8.5V5.5a4 4 0 0 1 8 0v3M9.5 13.5h5"/>',
+    recs: '<path d="M3 16.5C3 10.500 7 6.500 12 6.500s9 4 9 10c0 1-.8 1.500-1.700 1.500H4.700C3.800 18 3 17.500 3 16.500ZM8.500 11.500l1 2M12 10.500v2.200M15.500 11.500l-1 2"/>',
+    offers: '<path d="M4 4.500h8l8 8-7.500 7.500-8.500-8v-7.500Z"/><circle cx="8.300" cy="8.800" r="1.300"/>', set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', moon: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/>',
+    sun: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.200M12 19.300v2.200M2.500 12h2.200M19.300 12h2.200M5.300 5.300l1.500 1.500M17.200 17.200l1.500 1.500M18.700 5.300l-1.500 1.500M6.800 17.200l-1.500 1.500"/>',
+    cloud: '<path d="M7 18.500a4.500 4.500 0 0 1-.500-8.950A6 6 0 0 1 18 10.800a3.900 3.900 0 0 1-.500 7.700H7Z"/>', trash: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10.200 10.500v5.500M13.800 10.500v5.500"/>',
+    copy: '<rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"/>', edit: '<path d="M4.500 19.500l.900-4L16 4.900l3.100 3.100L8.500 18.600l-4 .900ZM13.800 7.100l3.100 3.100"/>',
+    warn: '<path d="M12 4 2.800 19.500h18.400L12 4ZM12 10v4.500M12 17v.200"/>', flame: '<path d="M12 3c.500 3.500 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2.300 1.200-3.700 2.300-5 .300 1.500 1 2.200 1.700 2.500C10.300 8.500 10.500 5.500 12 3Z"/>',
+    go: '<path d="m14.500 6-6 6 6 6"/>', find: '<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', phone: '<path d="M12 3.500v11M7.500 10.500l4.500 4.500 4.500-4.500M5 19.500h14"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>'
+  };
+  const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+
+  /* ───── الأرقام ───── */
+  const trim = (n, d) => String(+n.toFixed(d));
+  const fix = n => (Math.abs(n) > 0 && Math.abs(n) < 0.01 ? n.toFixed(4) : n.toFixed(3));
+  const num = s => `<bdi dir="ltr" class="n">${s}</bdi>`;
+  const money = n => `${num(fix(n))}<small class="cur">د.أ</small>`;
+  const qirsh = n => `${num(trim(n * 100, 2))} قرش`;
+  const pc = n => num(trim(n, 1) + '%');
+  const plural = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${num(n)} ${n % 100 >= 3 && n % 100 <= 10 ? few : many}`;
+  const nProducts = n => plural(n, 'صنف واحد', 'صنفين', 'أصناف', 'صنف');
+
+  let calc, tab = 'home', q = '', recKind = 'product';
+  try { tab = sessionStorage.getItem('rc:tab') || 'home'; } catch (e) { /* عادي */ }
+  const S = () => Store.db.settings;
+  const recompute = () => { calc = RC.Calc(Store.db); };
+  recompute();
+
+  /* ───── رسمة المعجنة: كل شريحة = نوع كلفة، بلون ثابت لكل نوع ───── */
+  function ring(groups, inner, cls = '') {
+    const parts = CATS.map(c => ({ ...c, v: groups[c.id] || 0 })).filter(c => c.v > 0), sum = parts.reduce((s, c) => s + c.v, 0);
+    const R = 42, C = 2 * Math.PI * R, gap = parts.length > 1 ? 2.4 : 0;
+    let at = 0;
+    const arcs = parts.map(c => {
+      const len = c.v / sum * C, seg = `<circle r="${R}" cx="50" cy="50" stroke="var(--c-${c.id})" stroke-dasharray="${Math.max(len - gap, 0.6).toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-at).toFixed(2)}"><title>${c.ar}: ${fix(c.v)} د.أ (${trim(c.v / sum * 100, 1)}%)</title></circle>`;
+      at += len; return seg;
+    }).join('');
+    return `<div class="ring ${cls}"><svg viewBox="0 0 100 100" role="img" aria-label="توزيع التكلفة: ${parts.map(c => `${c.ar} ${trim(c.v / sum * 100, 0)}%`).join('، ') || 'فاضي'}"><circle class="track" r="${R}" cx="50" cy="50"/><g transform="rotate(-90 50 50)">${arcs}</g></svg><div class="ring-in">${inner}</div></div>`;
+  }
+  const dot = cat => `<i class="dot" style="--c:var(--c-${cat})"></i>`;
+  function status(price, cost) {
+    if (!pos(price)) return { k: 'none', t: 'بدون سعر بيع' };
+    const m = RC.margin(price, cost);
+    if (m < 0) return { k: 'bad', t: 'خسارة', m };
+    if (m < S().mmin - 0.05) return { k: 'warn', t: 'تحت أقل ربح', m };
+    if (m > S().mmax + 0.05) return { k: 'high', t: 'فوق الأعلى', m };
+    return { k: 'good', t: 'ربح مناسب', m };
+  }
+  const pill = st => `<span class="pill ${st.k}">${st.m == null ? '' : pc(st.m) + ' · '}${st.t}</span>`;
+  const issuesBox = list => list.length ? `<div class="issue">${ic('warn')}<div><b>التكلفة لسا ناقصة</b>${[...new Set(list)].map(i => `<span>${esc(i)}</span>`).join('')}</div></div>` : '';
+  const gfBadge = gf => gf === 'yes' ? `<span class="pill good">${ic('check')}كل المكونات خالية غلوتن</span>` : gf === 'no' ? `<span class="pill bad">${ic('warn')}فيه مكوّن بغلوتن</span>` : '';
+
+  /* ───── النوافذ + زر الرجوع بالموبايل ───── */
+  const stack = [];
+  let depth = 0, ignore = 0, hTimer = 0;
+  function syncHist() {
+    clearTimeout(hTimer);
+    hTimer = setTimeout(() => {
+      if (stack.length < depth) { ignore++; const by = stack.length - depth; depth = stack.length; history.go(by); }
+      else while (depth < stack.length) { depth++; history.pushState({ d: depth }, ''); }
+    }, 0);
+  }
+  addEventListener('popstate', () => {
+    if (ignore) { ignore--; return; }
+    if (depth) depth--;
+    const top = stack.at(-1);
+    if (top) top.ask();
+    syncHist();
+  });
+  function sheet({ title, body, foot = '', cls = '', onInput, onAct, render, dirty, onClose }) {
+    const d = document.createElement('dialog');
+    d.className = 'sheet ' + cls; d.tabIndex = -1;
+    d.innerHTML = `<div class="sheet-h"><h2>${title}</h2><button class="ib" data-x aria-label="إغلاق">${ic('x')}</button></div><div class="sheet-b">${body || ''}</div>${foot ? `<div class="sheet-f">${foot}</div>` : ''}`;
+    document.body.append(d);
+    const s = {
+      el: d, body: $('.sheet-b', d), foot: $('.sheet-f', d), result: undefined,
+      close(res) {
+        const i = stack.indexOf(s);
+        if (i < 0) return;
+        stack.splice(i, 1); syncHist();
+        if (d.open) d.close();
+        d.classList.add('gone'); d.remove();
+        document.body.classList.toggle('locked', !!stack.length);
+        if (onClose) onClose(res);
+      },
+      async ask() { if (dirty && dirty()) { if (await confirmBox('تطلع بدون حفظ؟', 'التعديلات اللي عملتها رح تروح.', 'اطلع بدون حفظ', true)) s.close(); } else s.close(); },
+      draw() { if (render) s.body.innerHTML = render(); }
+    };
+    d.addEventListener('cancel', e => { e.preventDefault(); s.ask(); });
+    d.addEventListener('close', () => { if (stack.includes(s)) s.close(); });
+    d.addEventListener('click', e => {
+      if (e.target === d || e.target.closest('[data-x]')) return s.ask();
+      const b = e.target.closest('[data-act]');
+      if (b && onAct && onAct(b.dataset.act, b, s) !== false) e.stopPropagation();
+    });
+    d.addEventListener('input', e => { tidy(e.target); if (onInput) onInput(e.target, s); });
+    s.draw(); stack.push(s); d.showModal(); d.focus(); document.body.classList.add('locked'); syncHist();
+    return s;
+  }
+  const confirmBox = (title, text, yes, danger) => new Promise(res => {
+    sheet({ title: esc(title), cls: 'small', body: `<p>${esc(text)}</p>`, foot: `<button class="btn ${danger ? 'danger' : 'main'}" data-act="yes">${esc(yes)}</button><button class="btn" data-act="no">لا، ارجع</button>`, onAct: (a, b, s) => s.close(a === 'yes'), onClose: r => res(!!r) });
+  });
+  let tTimer = 0;
+  function toast(html) {
+    const t = $('#toast');
+    if (t.hidePopover && t.matches(':popover-open')) t.hidePopover();
+    t.innerHTML = html;
+    if (t.showPopover) t.showPopover();
+    clearTimeout(tTimer); tTimer = setTimeout(() => { if (t.hidePopover && t.matches(':popover-open')) t.hidePopover(); }, 3600);
+  }
+  function save(fn) { try { fn(); return true; } catch (e) { console.error(e); toast('ما انحفظ: ذاكرة المتصفح مليانة أو مسكّرة'); return false; } }
+
+  /* ───── الحقول ───── */
+  function tidy(el) { // أرقام عربية وفواصل ← أرقام واضحة وقت الكتابة
+    if (el.inputMode !== 'decimal') return;
+    let v = el.value.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6F0).replace(/[٫,،]/g, '.').replace(/[^\d.]/g, '');
+    const i = v.indexOf('.');
+    if (i >= 0) v = v.slice(0, i + 1) + v.slice(i + 1).replace(/\./g, '');
+    if (v !== el.value) el.value = v;
+  }
+  const nInput = (f, val, x = '') => `<input class="num" type="text" inputmode="decimal" autocomplete="off" data-f="${f}" value="${val == null ? '' : val}" ${x}>`;
+  const field = (label, f, val, { suf = '', hint = '', ph = '' } = {}) => `<label class="fld"><span>${label}</span><span class="box">${nInput(f, val, `placeholder="${ph}"`)}${suf ? `<em>${suf}</em>` : ''}</span>${hint ? `<small>${hint}</small>` : ''}</label>`;
+  const unitSel = (f, val, list) => `<select data-f="${f}" aria-label="الوحدة">${list.map(u => `<option value="${u}" ${u === val ? 'selected' : ''}>${UNITS[u].ar}</option>`).join('')}</select>`;
+  const seg = (f, val, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button type="button" data-act="seg" data-k="${f}" data-v="${v}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
+  const setSeg = b => $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b));
+  const emojiRow = cur => `<div class="emojis" role="group" aria-label="الأيقونة">${EMOJI.map(e => `<button type="button" data-act="emoji" data-v="${e}" aria-pressed="${e === cur}">${e}</button>`).join('')}</div>`;
+
+  /* ───── الرئيسية ───── */
+  const quick = { p: 4, q: 300, unit: 'g', use: 20, uunit: 'g' };
+  function quickCost() {
+    const per = RC.baseCost({ price: quick.p, qty: quick.q, unit: quick.unit });
+    return per == null || quick.use == null || UNITS[quick.unit].dim !== UNITS[quick.uunit].dim ? null : per * quick.use * UNITS[quick.uunit].f;
+  }
+  function quickOut() {
+    const c = quickCost();
+    $('#qOut').innerHTML = c == null ? '<span class="dim">عبّي الأرقام</span>' : `${money(c)}<span class="q">${qirsh(c)} على الحبة</span>`;
+  }
+  const vHome = () => {
+    const db = Store.db, prods = calc.live('recs').filter(r => r.kind === 'product').map(r => ({ r, c: calc.recipe(r.id) }));
+    const ok = prods.filter(p => !p.c.issues.length), priced = ok.filter(p => pos(p.r.price));
+    const avg = priced.length ? priced.reduce((s, p) => s + RC.margin(p.r.price, p.c.unit), 0) / priced.length : null;
+    const look = prods.map(p => ({ ...p, st: p.c.issues.length ? { k: 'warn', t: 'تكلفة ناقصة' } : status(p.r.price, p.c.unit) })).filter(p => ['bad', 'warn', 'none'].includes(p.st.k)).sort((a, b) => (a.st.m ?? 0) - (b.st.m ?? 0));
+    const gasOk = RC.gas(db.settings).minute != null, empty = !calc.live('ings').length && !prods.length;
+    const best = [...priced].sort((a, b) => (b.r.price - b.c.unit) - (a.r.price - a.c.unit)).slice(0, 3);
+    return `<section class="hero"><h1>كم بتكلّف الحبة؟</h1>
+      <p class="mad">اشتريت ${nInput('q', quick.q, 'aria-label="كمية الشراء"')} ${unitSel('unit', quick.unit, Object.keys(UNITS))} بـ ${nInput('p', quick.p, 'aria-label="سعر الشراء بالدينار"')} دينار، وبحط على الحبة ${nInput('use', quick.use, 'aria-label="الكمية بالحبة"')} ${unitSel('uunit', quick.uunit, RC.unitsFor({ unit: quick.unit }))}</p>
+      <div class="hero-out" id="qOut" aria-live="polite"></div>
+      <button class="btn on-hero" data-act="quick-save">${ic('plus')}احفظها كمكوّن</button></section>
+      ${empty ? `<section class="card start"><h2>كيف بتمشي؟</h2><ol><li><b>المكونات</b><span>شو اشتريت، كم الكمية، وبكم.</span></li><li><b>الأصناف</b><span>كم غرام من كل مكوّن بالحبة، وكم دقيقة بالفرن.</span></li><li><b>العروض</b><span>6 بطاطا + 6 سبانخ: كم بتكلّف وكم بتربح.</span></li></ol>
+        <div class="row"><button class="btn main" data-act="new-ing">${ic('plus')}أول مكوّن</button><button class="btn" data-act="demo">جرّب مثال جاهز</button></div></section>` : ''}
+      ${gasOk ? '' : `<button class="card gascta" data-act="gas"><span class="blob">${ic('flame')}</span><span><b>عرّفني على جرة الغاز</b><small>وزنها وسعرها وكم بيحرق فرنك، وبيصير الغاز محسوب على كل حبة.</small></span>${ic('go')}</button>`}
+      ${empty ? '' : `<section class="stats"><div class="card"><small>متوسط الربح من سعر البيع</small><strong>${avg == null ? '—' : pc(avg)}</strong></div><div class="card"><small>أصناف محسوبة</small><strong>${num(ok.length + '/' + prods.length)}</strong></div></section>
+      ${look.length ? `<h2 class="sec">بدها انتباهك</h2><div class="card list">${look.slice(0, 6).map(p => `<button data-act="open-rec" data-id="${p.r.id}"><span class="em">${esc(p.r.emoji)}</span><b>${esc(p.r.name)}</b>${pill(p.st)}</button>`).join('')}</div>` : ''}
+      ${best.length ? `<h2 class="sec">أكثر أصناف بتربّح بالحبة</h2><div class="card list">${best.map(p => `<button data-act="open-rec" data-id="${p.r.id}"><span class="em">${esc(p.r.emoji)}</span><b>${esc(p.r.name)}</b><span class="prof">${money(p.r.price - p.c.unit)}</span></button>`).join('')}</div>` : ''}`}
+      ${demoBar()}`;
+  };
+  const demoBar = () => RC.COLLS.some(c => calc.live(c).some(x => x.demo)) ? `<div class="card demo"><span>في بيانات مثال، وأسعارها من عندي مش حقيقية.</span><button class="btn sm" data-act="demo-clear">امسح المثال</button></div>` : '';
+
+  /* ───── القوائم ───── */
+  const norm = s => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '');
+  const hit = x => norm(x.name).includes(norm(q.trim()));
+  const head = (title, act, label) => `<div class="ph"><h1>${title}</h1><button class="btn main" data-act="${act}">${ic('plus')}${label}</button></div><label class="search">${ic('find')}<input type="search" id="q" placeholder="دوّر بالاسم" value="${esc(q)}" aria-label="بحث"></label>`;
+  const none = (t, s) => `<div class="empty"><div class="ring"><svg viewBox="0 0 100 100"><circle class="track dash" r="42" cx="50" cy="50"/></svg></div><b>${t}</b><p>${s}</p></div>`;
+  const perUnit = i => { // السعر بالكيلو/اللتر/الحبة + بالغرام/المل
+    const b = RC.baseCost(i), dim = UNITS[i.unit].dim;
+    return b == null ? '<span class="pill warn">بدون سعر</span>' : dim === 'c' ? `${money(b)}<small>للحبة</small>` : `${money(b * 1000)}<small>${dim === 'w' ? 'للكيلو' : 'للتر'}</small>`;
+  };
+  function lIngs() {
+    const all = calc.live('ings').filter(hit).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    if (!all.length) return none(q ? 'ما في مكوّن بهالاسم' : 'ما في مكونات لسا', q ? 'جرّب كلمة ثانية، أو ضيفه جديد.' : 'ابدأ بالطحين والجبنة: الكمية اللي اشتريتها وسعرها.');
+    return CATS.map(c => [c, all.filter(i => i.cat === c.id)]).filter(x => x[1].length).map(([c, l]) => `<h2 class="sec">${dot(c.id)}${c.ar}</h2><div class="card list ings">${l.map(i => `<button data-act="edit-ing" data-id="${i.id}"><span class="grow"><b>${esc(i.name)}</b><small>${i.price == null || !pos(i.qty) ? '' : `${num(trim(i.qty, 3))} ${UNITS[i.unit].ar} بـ ${num(trim(i.price, 3))} د.أ`}${pos(i.waste) ? ` · هدر ${pc(i.waste)}` : ''}${i.gf === 'no' ? ' · <em class="red">فيه غلوتن</em>' : ''}</small></span><span class="per">${perUnit(i)}</span></button>`).join('')}</div>`).join('');
+  }
+  function lRecs() {
+    const all = calc.live('recs').filter(r => r.kind === recKind && hit(r)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    if (!all.length) return none(q ? 'ما في صنف بهالاسم' : recKind === 'base' ? 'ما في تحضيرات لسا' : 'ما في أصناف لسا', recKind === 'base' ? 'العجينة أو الحشوة اللي بتدخل بأكثر من صنف: احسبها مرة، وكل الأصناف بتاخد سعرها.' : 'معجنة البطاطا، السبانخ، الجبنة: كل وحدة بوصفتها.');
+    return `<div class="grid">${all.map(r => {
+      const c = calc.recipe(r.id), bad = c.issues.length, st = bad ? { k: 'warn', t: 'تكلفة ناقصة' } : r.kind === 'base' ? null : status(r.price, c.unit), rg = !bad && r.kind === 'product' ? RC.range(c.unit, S()) : null;
+      return `<button class="card prod" data-act="open-rec" data-id="${r.id}">${ring(c.groups, esc(r.emoji))}<span class="grow"><b>${esc(r.name)}</b><span class="cost">${r.kind === 'base' ? baseUnit(r, c) : money(c.unit)}</span>${st ? pill(st) : ''}${rg ? `<small>البيع: ${num(rg.low.toFixed(2))} إلى ${num(rg.high.toFixed(2))} د.أ</small>` : ''}</span>${pos(r.price) && r.kind === 'product' ? `<span class="tag">${num(r.price.toFixed(2))}<small>د.أ</small></span>` : ''}</button>`;
+    }).join('')}</div>`;
+  }
+  const baseUnit = (r, c) => { const d = UNITS[r.yunit]; return d.dim === 'c' ? `${money(c.unit)}<small>للحبة</small>` : `${money(c.unit / d.f * 1000)}<small>${d.dim === 'w' ? 'للكيلو' : 'للتر'}</small>`; };
+  function lOffers() {
+    const all = calc.live('offers').filter(hit);
+    if (!all.length) return none(q ? 'ما في عرض بهالاسم' : 'ما في عروض لسا', 'اجمع أصناف مع بعض، وشوف كم بيكلّفك العرض وكم أقل سعر بتقدر تنزله.');
+    return `<div class="grid">${all.map(o => {
+      const c = calc.offer(o), st = c.issues.length ? { k: 'warn', t: 'تكلفة ناقصة' } : status(o.price, c.total);
+      return `<button class="card prod" data-act="open-offer" data-id="${o.id}">${ring(c.groups, esc(o.emoji))}<span class="grow"><b>${esc(o.name)}</b><small>${c.items.map(i => `${num(i.qty == null ? '؟' : trim(i.qty, 2))} ${esc(i.name)}`).join(' + ')}</small><span class="cost">${money(c.total)}</span>${pill(st)}</span>${pos(o.price) ? `<span class="tag">${num(o.price.toFixed(2))}<small>د.أ</small></span>` : ''}</button>`;
+    }).join('')}</div>`;
+  }
+  const VIEWS = {
+    home: { t: 'الرئيسية', i: 'home', v: vHome, after: quickOut },
+    ings: { t: 'المكونات', i: 'ings', v: () => head('المكونات', 'new-ing', 'مكوّن') + '<div id="list"></div>', list: lIngs },
+    recs: { t: 'الأصناف', i: 'recs', v: () => head('الأصناف', 'new-rec', recKind === 'base' ? 'تحضيرة' : 'صنف') + seg('kind', recKind, [['product', 'للبيع'], ['base', 'تحضيرات (عجينة، حشوة)']]) + '<div id="list"></div>', list: lRecs },
+    offers: { t: 'العروض', i: 'offers', v: () => head('العروض', 'new-offer', 'عرض') + '<div id="list"></div>', list: lOffers },
+    set: { t: 'الإعدادات', i: 'set', v: vSet }
+  };
+  if (!VIEWS[tab]) tab = 'home';
+  function draw() {
+    const v = VIEWS[tab];
+    $('#nav').innerHTML = Object.entries(VIEWS).map(([k, x]) => `<button data-act="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${ic(x.i)}<span>${x.t}</span></button>`).join('');
+    $('#main').innerHTML = v.v();
+    if (v.list) $('#list').innerHTML = v.list();
+    if (v.after) v.after();
+    drawTop();
+  }
+  function drawTop() {
+    $('#themeBtn').innerHTML = ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon');
+    const p = $('#syncPill'); p.hidden = !Sync.on; p.className = 'ib sync ' + Sync.state; p.innerHTML = ic('cloud'); p.setAttribute('aria-label', syncText());
+    const s = $('#syncState'); if (s) s.innerHTML = syncText();
+  }
+  function go(t) { tab = t; q = ''; try { sessionStorage.setItem('rc:tab', t); } catch (e) { /* عادي */ } draw(); scrollTo(0, 0); $('#main').classList.remove('in'); void $('#main').offsetWidth; $('#main').classList.add('in'); }
+
+  /* ───── نافذة المكوّن ───── */
+  function editIng(id, preset, done) {
+    const old = id && calc.ings.get(id), d = old ? { ...old } : { id: Store.uid(), name: '', cat: 'dairy', price: null, qty: 1, unit: 'kg', waste: null, gpu: null, gf: '', hist: [], ...preset };
+    const was = JSON.stringify(d), used = old ? calc.uses('i', id) : null, nUsed = used ? used.recs.length + used.offers.length : 0;
+    const out = () => {
+      const b = RC.baseCost(d), dim = UNITS[d.unit].dim;
+      return b == null ? '<span class="dim">اكتب السعر والكمية</span>' : dim === 'c' ? `<div><small>الحبة</small>${money(b)}</div><div><small>بالقروش</small>${qirsh(b)}</div>`
+        : `<div><small>${dim === 'w' ? 'الكيلو' : 'اللتر'}</small>${money(b * 1000)}</div><div><small>${dim === 'w' ? 'الغرام' : 'المل'}</small>${num(b.toFixed(5))}<small class="cur">د.أ</small></div>`;
+    };
+    const gpu = () => { const dim = UNITS[d.unit].dim; return dim === 'w' ? '' : field(dim === 'v' ? 'وزن اللتر بالغرام (اختياري)' : 'وزن الحبة بالغرام (اختياري)', 'gpu', d.gpu, { suf: 'غرام', hint: dim === 'v' ? 'عبّيه إذا بتوزن السائل بالوصفة. زيت الزيتون تقريباً 915.' : 'عبّيه إذا بتستعمله بالغرام بدل الحبة.' }); };
+    sheet({
+      title: old ? 'تعديل مكوّن' : 'مكوّن جديد', dirty: () => JSON.stringify(d) !== was,
+      body: `<label class="fld"><span>الاسم</span><span class="box"><input data-f="name" maxlength="80" value="${esc(d.name)}" placeholder="جبنة عكاوي" autocomplete="off"></span></label>
+        <div class="two">${field('الكمية اللي اشتريتها', 'qty', d.qty)}<label class="fld"><span>الوحدة</span><span class="box">${unitSel('unit', d.unit, Object.keys(UNITS))}</span></label></div>
+        ${field('دفعت عليها كلها', 'price', d.price, { suf: 'دينار', ph: '4' })}
+        <div class="calcbar" data-out aria-live="polite">${out()}</div>
+        <div class="fld"><span>النوع</span><div class="chips">${CATS.filter(c => c.id !== 'ops').map(c => `<button type="button" data-act="cat" data-v="${c.id}" aria-pressed="${c.id === d.cat}">${dot(c.id)}${c.ar}</button>`).join('')}</div></div>
+        <div class="fld"><span>الغلوتن</span>${seg('gf', d.gf, [['yes', 'خالي'], ['', 'مش متأكد'], ['no', 'فيه غلوتن']])}</div>
+        ${field('هدر (قشر، تنظيف)', 'waste', d.waste, { suf: '%', hint: 'كيلو بطاطا بيطلع منه 850 غرام بعد القشر = هدر 15%.' })}
+        <div data-gpu>${gpu()}</div>
+        ${old && old.hist.length > 1 ? `<div class="fld"><span>أسعاره قبل</span><div class="hist">${[...old.hist].reverse().slice(0, 6).map(h => `<span>${num(new Date(h.at).toLocaleDateString('en-GB'))}<b>${num(trim(h.p, 3))} د.أ</b>${num(trim(h.q, 3))} ${UNITS[h.n].ar}</span>`).join('')}</div></div>` : ''}
+        ${nUsed ? `<p class="note">داخل بـ: ${[...used.recs, ...used.offers].map(r => esc(r.name)).join('، ')}</p>` : ''}`,
+      foot: `<button class="btn main" data-act="save">حفظ</button>${old ? `<button class="btn ghost" data-act="del" aria-label="حذف المكوّن">${ic('trash')}</button>` : ''}`,
+      onInput(el, s) {
+        const f = el.dataset.f; if (!f) return;
+        d[f] = f === 'name' || f === 'unit' ? el.value : parseNum(el.value);
+        if (f === 'unit') { d.gpu = null; $('[data-gpu]', s.el).innerHTML = gpu(); }
+        $('[data-out]', s.el).innerHTML = out();
+      },
+      async onAct(a, b, s) {
+        if (a === 'cat') { d.cat = b.dataset.v; setSeg(b); }
+        if (a === 'seg') { d.gf = b.dataset.v; setSeg(b); }
+        if (a === 'del') {
+          if (nUsed) return toast('ما بينحذف: داخل بأصناف أو عروض. شيله منها أول.');
+          if (await confirmBox(`حذف «${d.name}»؟`, 'رح ينحذف من كل أجهزتك.', 'احذف', true) && save(() => Store.del('ings', d.id))) s.close();
+        }
+        if (a === 'save') {
+          d.name = d.name.trim();
+          if (!d.name) return toast('اكتب اسم المكوّن');
+          if (d.price == null || !pos(d.qty)) return toast('السعر والكمية لازمين عشان تطلع التكلفة');
+          if (pos(d.waste) && d.waste >= 100) return toast('الهدر لازم يكون أقل من 100%');
+          if (calc.live('ings').some(i => i.id !== d.id && norm(i.name) === norm(d.name)) && !await confirmBox('الاسم موجود', `عندك مكوّن ثاني اسمه «${d.name}».`, 'احفظه على كل حال')) return;
+          const changed = !old || old.price !== d.price || old.qty !== d.qty || old.unit !== d.unit, before = old ? RC.baseCost(old) : null, now = RC.baseCost(d);
+          if (changed) d.hist = [...d.hist, { p: d.price, q: d.qty, n: d.unit, at: Date.now() }];
+          delete d.demo;
+          if (!save(() => Store.put('ings', d))) return;
+          s.close();
+          const hitN = old ? calc.affected(d.id).filter(r => r.kind === 'product').length : 0;
+          toast(old && before && now !== before && hitN ? `${now > before ? 'ارتفع' : 'نزل'} السعر ${pc(Math.abs(now / before - 1) * 100)}، وتحدّث ${nProducts(hitN)}` : 'انحفظ');
+          if (done) done(d.id);
+        }
+      }
+    });
+  }
+
+  /* ───── اختيار مكوّن ───── */
+  function pick({ title, bases, products, forId, onPick }) {
+    let s0 = '';
+    const list = () => {
+      const m = x => norm(x.name).includes(norm(s0.trim())), row = (t, x, e, sub) => `<button data-act="pick" data-t="${t}" data-id="${x.id}">${e}<b class="grow">${esc(x.name)}</b><span class="per">${sub}</span></button>`;
+      const R = calc.live('recs').filter(m), a = products ? R.filter(r => r.kind === 'product').map(r => row('r', r, `<span class="em">${esc(r.emoji)}</span>`, money(calc.recipe(r.id).unit))) : [
+        ...(bases ? R.filter(r => r.kind === 'base' && !(forId && calc.reaches(r.id, forId))).map(r => row('r', r, `<span class="em">${esc(r.emoji)}</span>`, baseUnit(r, calc.recipe(r.id)))) : []),
+        ...calc.live('ings').filter(m).sort((x, y) => x.name.localeCompare(y.name, 'ar')).map(i => row('i', i, dot(i.cat), perUnit(i)))];
+      return (a.length ? `<div class="list">${a.join('')}</div>` : `<p class="note">${products ? 'ما في أصناف بهالاسم. ضيف الصنف من صفحة الأصناف أول.' : 'مش موجود. ضيفه جديد من تحت.'}</p>`);
+    };
+    sheet({
+      title, cls: 'tall', body: `<label class="search">${ic('find')}<input type="search" placeholder="دوّر بالاسم" aria-label="بحث"></label><div data-list>${list()}</div>`,
+      foot: products ? '' : `<button class="btn main" data-act="new">${ic('plus')}مكوّن جديد</button>`,
+      onInput(el, s) { s0 = el.value; $('[data-list]', s.el).innerHTML = list(); },
+      onAct(a, b, s) {
+        if (a === 'pick') { const t = b.dataset.t, id = b.dataset.id; s.close(); onPick(t, id); }
+        if (a === 'new') editIng(null, { name: s0.trim() }, id => { s.close(); onPick('i', id); });
+      }
+    });
+  }
+  const srcOf = l => l.t === 'r' ? calc.recs.get(l.id) : calc.ings.get(l.id);
+  const lineUnits = l => { const s = srcOf(l); const u = !s ? [l.unit] : l.t === 'r' ? RC.unitsFor({ unit: s.yunit }) : RC.unitsFor(s); return u.includes(l.unit) ? u : [...u, l.unit]; };
+  const newLine = (t, id) => { const l = { t, id, qty: null, unit: 'g' }, s = srcOf(l); l.unit = { w: 'g', v: 'ml', c: 'pc' }[UNITS[t === 'r' ? s.yunit : s.unit].dim]; if (l.unit === 'pc') l.qty = 1; return l; };
+  const lineRow = (l, i, c, key) => { const s = srcOf(l); return `<div class="line" data-i="${i}"><b class="grow">${l.t === 'r' ? `<span class="em">${esc(s ? s.emoji : '')}</span>` : dot(s ? s.cat : 'ops')}${esc(s ? s.name : 'محذوف')}</b><span class="lc" data-lc>${lc(c)}</span><span class="box">${nInput(`${key}.${i}.qty`, l.qty, 'aria-label="الكمية" placeholder="كم؟"')}${unitSel(`${key}.${i}.unit`, l.unit, lineUnits(l))}</span><button type="button" class="ib" data-act="rm" data-k="${key}" data-i="${i}" aria-label="شيل من الوصفة">${ic('trash')}</button></div>`; };
+  const lc = c => c.issue ? `<em class="amber">${ic('warn')}</em>` : money(c.cost);
+  const focusLast = s => { const a = $$('.line input', s.el).at(-1); if (a) { a.focus(); a.select(); a.scrollIntoView({ block: 'center' }); } };
+
+  /* ───── نافذة الوصفة ───── */
+  function editRec(id, preset) {
+    const old = id && calc.recs.get(id), d = structuredClone(old || { id: Store.uid(), name: '', emoji: '🥟', kind: recKind, yield: recKind === 'base' ? null : 1, yunit: recKind === 'base' ? 'g' : 'pc', lines: [], mins: null, mper: null, gmins: null, gper: null, other: null, price: null, ...preset });
+    const was = JSON.stringify(d), usedBy = old ? calc.uses('r', id) : { recs: [], offers: [] };
+    const U = () => UNITS[d.yunit].ar;
+    const yieldBox = () => d.kind === 'base'
+      ? `<div class="two">${field('المقادير بتطلّع', 'yield', d.yield, { hint: 'الوزن بعد التحضير، مش مجموع المكونات.' })}<label class="fld"><span>الوحدة</span><span class="box">${unitSel('yunit', d.yunit, Object.keys(UNITS))}</span></label></div>`
+      : field('المقادير اللي فوق بتطلّع كم حبة؟', 'yield', d.yield, { suf: 'حبة', hint: 'خليها 1 إذا المقادير لحبة وحدة.' });
+    const times = () => `<div class="fld"><span>${ic('flame')}الغاز</span><div class="phrase">الفرن بيشتغل ${nInput('gmins', d.gmins, 'aria-label="دقايق الفرن"')} دقيقة وبيوسع ${nInput('gper', d.gper, 'aria-label="كم بيوسع الفرن"')} ${U()} بالمرة</div><small>احسب التسخين كمان. <button type="button" class="link" data-act="gas">${RC.gas(S()).minute == null ? 'عبّي بيانات الجرة' : 'بيانات الجرة'}</button></small></div>
+      <div class="fld"><span>الشغل (اختياري)</span><div class="phrase">بـ ${nInput('mins', d.mins, 'aria-label="دقايق الشغل"')} دقيقة بنجهّز ${nInput('mper', d.mper, 'aria-label="كم بنجهز"')} ${U()}</div><small>سعر ساعة الشغل من الإعدادات.</small></div>
+      ${field('مصروف ثاني على المقادير كلها (اختياري)', 'other', d.other, { suf: 'دينار' })}`;
+    const lines = () => { const c = calc.draft(d); return d.lines.map((l, i) => lineRow(l, i, c.lines[i], 'lines')).join('') || '<p class="note">ضيف أول مكوّن: الطحين مثلاً.</p>'; };
+    const foot = () => {
+      const c = calc.draft(d), rg = d.kind === 'product' && !c.issues.length ? RC.range(c.unit, S()) : null;
+      return `<div class="live"><small>${d.kind === 'base' ? 'التكلفة' : 'تكلفة الحبة'}${c.issues.length ? ' (ناقصة)' : ''}</small><strong>${d.kind === 'base' ? baseUnit(d, c) : money(c.unit)}</strong>${c.issues.length ? `<small class="amber">${esc(c.issues[0])}</small>` : rg ? `<small>البيع من ${num(rg.low.toFixed(2))} لـ ${num(rg.high.toFixed(2))} د.أ</small>` : ''}</div>`;
+    };
+    const refresh = s => { const c = calc.draft(d); $$('.line', s.el).forEach((e, i) => { $('[data-lc]', e).innerHTML = lc(c.lines[i]); }); $('[data-foot]', s.el).innerHTML = foot(); };
+    const redraw = s => { $('[data-lines]', s.el).innerHTML = lines(); refresh(s); };
+    sheet({
+      title: old ? 'تعديل الوصفة' : d.kind === 'base' ? 'تحضيرة جديدة' : 'صنف جديد', cls: 'tall', dirty: () => JSON.stringify(d) !== was,
+      body: `<label class="fld"><span>الاسم</span><span class="box"><input data-f="name" maxlength="80" value="${esc(d.name)}" placeholder="${d.kind === 'base' ? 'عجينة المعجنات' : 'معجنة بطاطا'}" autocomplete="off"></span></label>
+        ${emojiRow(d.emoji)}
+        ${seg('kind', d.kind, [['product', 'صنف للبيع'], ['base', 'تحضيرة (عجينة، حشوة)']])}
+        <h3>المقادير</h3><div data-lines>${lines()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف مكوّن أو تحضيرة</button>
+        <div data-yield>${yieldBox()}</div><h3>الغاز والشغل</h3><div data-times>${times()}</div>
+        <div data-price>${d.kind === 'product' ? field('سعر بيعك للحبة (اختياري)', 'price', d.price, { suf: 'دينار' }) : ''}</div>`,
+      foot: `<div data-foot>${foot()}</div><button class="btn main" data-act="save">حفظ</button>`,
+      onInput(el, s) {
+        const f = el.dataset.f; if (!f) return;
+        const [k, i, p] = f.split('.');
+        if (p) d[k][i][p] = p === 'unit' ? el.value : parseNum(el.value);
+        else d[f] = f === 'name' || f === 'yunit' ? el.value : parseNum(el.value);
+        if (f === 'yunit') $('[data-times]', s.el).innerHTML = times();
+        refresh(s);
+      },
+      async onAct(a, b, s) {
+        if (a === 'emoji') { d.emoji = b.dataset.v; setSeg(b); }
+        if (a === 'seg' && b.dataset.v !== d.kind) {
+          if (usedBy.recs.length || usedBy.offers.length) return toast('ما بيتغيّر نوعه وهو داخل بأصناف أو عروض');
+          d.kind = b.dataset.v; setSeg(b); d.yunit = d.kind === 'base' ? 'g' : 'pc'; d.yield = d.kind === 'base' ? null : 1;
+          if (d.kind === 'base') d.price = null;
+          $('[data-yield]', s.el).innerHTML = yieldBox(); $('[data-times]', s.el).innerHTML = times();
+          $('[data-price]', s.el).innerHTML = d.kind === 'product' ? field('سعر بيعك للحبة (اختياري)', 'price', d.price, { suf: 'دينار' }) : ''; refresh(s);
+        }
+        if (a === 'gas') gasSheet(() => { $('[data-times]', s.el).innerHTML = times(); refresh(s); });
+        if (a === 'rm') { d.lines.splice(+b.dataset.i, 1); redraw(s); }
+        if (a === 'add') pick({ title: 'شو بتحط؟', bases: true, forId: d.id, onPick: (t, x) => { d.lines.push(newLine(t, x)); redraw(s); focusLast(s); } });
+        if (a === 'save') {
+          d.name = d.name.trim();
+          if (!d.name) return toast('اكتب اسم الصنف');
+          const c = calc.draft(d);
+          if (c.issues.length && !await confirmBox('التكلفة لسا ناقصة', [...new Set(c.issues)].join('، '), 'احفظ وبكمّل بعدين')) return;
+          delete d.demo;
+          if (!save(() => Store.put('recs', d))) return;
+          s.close(); toast('انحفظ');
+          if (!old) openRec(d.id);
+        }
+      }
+    });
+  }
+
+  /* ───── مختبر السعر: للأصناف وللعروض ───── */
+  function offerRange(c) {
+    const r = RC.range(c.total, S());
+    if (r && c.regular != null && c.regular >= r.low && c.regular <= r.high) { // العرض ما بينباع أغلى من أصنافه لحالها
+      const st = S().step; r.high = +c.regular.toFixed(3); r.mid = +Math.min(r.high, Math.max(r.low, Math.round((r.low + r.high) / 2 / st) * st)).toFixed(3);
+    }
+    return r;
+  }
+  function lab(cost, rg, price, regular) {
+    if (!rg) return '';
+    const start = pos(price) ? price : rg.mid, max = Math.max(rg.high * 1.4, start * 1.2, regular || 0), col = (k, t, p) => `<button type="button" data-act="try" data-v="${p}" class="${k}"><small>${t}</small><strong>${num(p.toFixed(2))}</strong><span>ربح ${num(fix(p - cost))}</span><em>${pc(RC.margin(p, cost))}</em></button>`;
+    return `<h3>بكم تبيع؟</h3><div class="trio">${col('lo', 'أقل سعر', rg.low)}${col('mid', 'الأنسب', rg.mid)}${col('hi', 'أعلى سعر', rg.high)}</div>
+      <p class="note">محسوبة على ربح من ${pc(S().mmin)} إلى ${pc(S().mmax)} من سعر البيع. <button type="button" class="link" data-act="goto-set">غيّرها</button></p>
+      <div class="lab" data-cost="${cost}" data-reg="${regular || ''}"><div class="lab-top"><label for="labP">جرّب سعر</label><span class="box">${nInput('lab', trim(start, 3), 'id="labP"')}<em>دينار</em></span></div>
+      <input type="range" min="${(cost * 0.8).toFixed(2)}" max="${max.toFixed(2)}" step="0.01" value="${start}" data-range aria-label="السعر"><div data-lab></div>
+      <div class="lab-top"><label for="labN">وإذا بعت</label><span class="box">${nInput('labn', 50, 'id="labN"')}<em>${regular === undefined ? 'حبة' : 'عرض'}</em></span></div><div data-labn class="labn"></div>
+      <button type="button" class="btn main wide" data-act="adopt">اعتمد هالسعر</button></div>`;
+  }
+  function labDraw(s) {
+    const box = $('.lab', s.el); if (!box) return;
+    const cost = +box.dataset.cost, reg = +box.dataset.reg, p = parseNum($('#labP', box).value), n = parseNum($('#labN', box).value), st = status(p, cost), r = $('[data-range]', box);
+    r.style.setProperty('--at', Math.max(0, Math.min(100, (r.value - r.min) / (r.max - r.min) * 100)) + '%');
+    $('[data-lab]', box).innerHTML = p == null ? '' : `<div class="labres"><div><small>ربحك بالبيعة</small><strong class="${p < cost ? 'red' : 'prof'}">${money(p - cost)}</strong></div>${pill(st)}</div>${reg ? `<p class="note">${p < reg ? `الزبون بيوفّر ${money(reg - p)} (${pc((reg - p) / reg * 100)}) عن سعر الأصناف لحالها.` : 'هالسعر مش أقل من شراء الأصناف لحالها، يعني مش عرض فعلياً.'}</p>` : ''}`;
+    $('[data-labn]', box).innerHTML = p == null || n == null ? '' : `بتقبض ${money(p * n)}، منها ربح <b>${money((p - cost) * n)}</b>`;
+  }
+  const labInput = (el, s) => {
+    if (el.matches('[data-range]')) $('#labP', s.el).value = trim(+el.value, 3);
+    else if (el.id === 'labP') { const v = parseNum(el.value); if (v != null) $('[data-range]', s.el).value = v; }
+    labDraw(s);
+  };
+  const labAct = (a, b, s, coll, rec) => {
+    if (a === 'try') { $('#labP', s.el).value = b.dataset.v; $('[data-range]', s.el).value = b.dataset.v; labDraw(s); }
+    if (a === 'goto-set') { s.close(); go('set'); }
+    if (a === 'adopt') { const p = parseNum($('#labP', s.el).value); if (!pos(p)) return toast('اكتب سعر أول'); if (save(() => Store.put(coll, { ...rec(), price: p }))) toast(`صار سعر البيع ${num(p.toFixed(2))} د.أ`); }
+  };
+  const breakdown = (rows, total) => `<table class="bd"><tbody>${rows.filter(r => r.cost > 0 || r.issue).sort((a, b) => b.cost - a.cost).map(r => `<tr><td>${r.mark}${esc(r.name)}<small>${r.sub || ''}</small></td><td>${total ? pc(r.cost / total * 100) : ''}</td><td>${r.issue ? `<em class="amber">ناقص</em>` : money(r.cost)}</td></tr>`).join('')}</tbody></table>`;
+  const legend = g => `<div class="legend">${CATS.filter(c => g[c.id] > 0).map(c => `<span>${dot(c.id)}${c.ar}</span>`).join('')}</div>`;
+  const lineMark = l => l.t === 'r' ? `<span class="em">${esc((calc.recs.get(l.id) || {}).emoji || '')}</span>` : dot(l.cat);
+  const qtyTxt = (q0, u) => q0 == null ? '' : `${num(trim(q0, 2))} ${UNITS[u].ar}`;
+
+  function openRec(id) {
+    const rec = () => calc.recs.get(id);
+    if (!rec()) return;
+    const s = sheet({
+      title: esc(rec().name), cls: 'tall',
+      render() {
+        const r = rec(); if (!r) return '<p class="note">هالصنف انحذف.</p>';
+        const c = calc.recipe(id), y = c.y, base = r.kind === 'base', bad = c.issues.length;
+        const rows = [...c.lines.map(l => ({ name: l.name, sub: qtyTxt(l.qty == null ? null : l.qty / (base ? 1 : y), l.unit), cost: l.cost / y, issue: l.issue, mark: lineMark(l) })), { name: 'الغاز', cost: c.gas / y }, { name: 'الشغل', cost: c.labor / y }, { name: 'مصروف ثاني', cost: c.other / y }, { name: 'مصاريف عامة', sub: pc(S().ohp || 0), cost: c.over / y }].map(x => ({ mark: dot('ops'), ...x }));
+        return `<div class="big">${ring(c.groups, `<small>${base ? 'المقادير كلها' : 'تكلفة الحبة'}</small><strong>${num(fix(base ? c.batch : c.unit))}</strong><small>${base ? 'د.أ' : trim(c.unit * 100, 1) + ' قرش'}</small>`, 'xl')}${legend(c.groups)}${gfBadge(c.gf)}${base && !bad ? `<div>${baseUnit(r, c)}</div>` : ''}</div>${issuesBox(c.issues)}
+          ${bad || base ? '' : lab(c.unit, RC.range(c.unit, S()), r.price)}<h3>وين راحت التكلفة؟</h3>${breakdown(base ? rows.map(x => ({ ...x, cost: x.cost * y })) : rows, base ? c.batch : c.unit)}`;
+      },
+      foot: `<button class="btn main" data-act="edit">${ic('edit')}تعديل الوصفة</button><button class="btn" data-act="dup">${ic('copy')}نسخة</button><button class="btn ghost" data-act="del" aria-label="حذف">${ic('trash')}</button>`,
+      onInput: labInput,
+      async onAct(a, b, sh) {
+        const r = rec(); if (!r) return sh.close();
+        labAct(a, b, sh, 'recs', rec);
+        if (a === 'edit') editRec(id);
+        if (a === 'dup') { const { u, demo, ...copy } = structuredClone(r); sh.close(); editRec(null, { ...copy, id: Store.uid(), name: r.name + ' (نسخة)', price: null }); }
+        if (a === 'del') {
+          const us = calc.uses('r', id), names = [...us.recs, ...us.offers].map(x => x.name);
+          if (names.length) return toast('ما بينحذف وهو داخل بـ: ' + esc(names.join('، ')));
+          if (await confirmBox(`حذف «${r.name}»؟`, 'رح ينحذف من كل أجهزتك.', 'احذف', true)) { sh.close(); save(() => Store.del('recs', id)); }
+        }
+      }
+    });
+    labDraw(s); s.after = () => labDraw(s);
+  }
+
+  /* ───── العروض ───── */
+  function openOffer(id) {
+    const rec = () => calc.live('offers').find(o => o.id === id);
+    if (!rec()) return;
+    const s = sheet({
+      title: esc(rec().name), cls: 'tall',
+      render() {
+        const o = rec(); if (!o) return '<p class="note">هالعرض انحذف.</p>';
+        const c = calc.offer(o), rg = c.issues.length ? null : offerRange(c);
+        const rows = [...c.items.map(i => ({ name: i.name, sub: `${num(trim(i.qty || 0, 2))} × ${num(fix(i.unit))}`, cost: i.cost, mark: `<span class="em">${esc(i.emoji)}</span>` })), ...c.extras.map(l => ({ name: l.name, sub: qtyTxt(l.qty, l.unit), cost: l.cost, issue: l.issue, mark: lineMark(l) })), { name: 'مصاريف عامة على التغليف', cost: c.over, mark: dot('ops') }];
+        return `<div class="big">${ring(c.groups, `<small>العرض بيكلّفك</small><strong>${num(fix(c.total))}</strong><small>د.أ</small>`, 'xl')}${legend(c.groups)}</div>${issuesBox(c.issues)}
+          ${c.regular != null ? `<p class="note">الأصناف لحالها بتنباع بـ ${money(c.regular)}.${rg && c.regular < rg.low ? ' <b class="amber">وهاد أصلاً تحت أقل ربح عندك، فالعرض ما بيزبط قبل ما ترفع أسعار الأصناف.</b>' : ''}</p>` : c.items.length ? '<p class="note">حط سعر بيع لكل صنف عشان يبيّن كم بيوفّر الزبون.</p>' : ''}
+          ${lab(c.total, rg, o.price, c.regular)}<h3>من شو مكوّن؟</h3>${breakdown(rows, c.total)}`;
+      },
+      foot: `<button class="btn main" data-act="edit">${ic('edit')}تعديل العرض</button><button class="btn ghost" data-act="del" aria-label="حذف">${ic('trash')}</button>`,
+      onInput: labInput,
+      async onAct(a, b, sh) {
+        const o = rec(); if (!o) return sh.close();
+        labAct(a, b, sh, 'offers', rec);
+        if (a === 'edit') editOffer(id);
+        if (a === 'del' && await confirmBox(`حذف «${o.name}»؟`, 'رح ينحذف من كل أجهزتك.', 'احذف', true)) { sh.close(); save(() => Store.del('offers', id)); }
+      }
+    });
+    labDraw(s); s.after = () => labDraw(s);
+  }
+  function editOffer(id) {
+    const old = id && calc.live('offers').find(o => o.id === id), d = structuredClone(old || { id: Store.uid(), name: '', emoji: '🎁', items: [], extras: [], price: null }), was = JSON.stringify(d);
+    const items = () => d.items.map((it, i) => { const r = calc.recs.get(it.id); return `<div class="line it" data-i="${i}"><b class="grow"><span class="em">${esc(r ? r.emoji : '')}</span>${esc(r ? r.name : 'محذوف')}</b><span class="lc" data-ic></span><span class="step"><button type="button" class="ib" data-act="dec" data-i="${i}" aria-label="نقّص">−</button>${nInput(`items.${i}.qty`, it.qty, 'aria-label="العدد"')}<button type="button" class="ib" data-act="inc" data-i="${i}" aria-label="زيد">+</button></span><button type="button" class="ib" data-act="rm" data-k="items" data-i="${i}" aria-label="شيل من العرض">${ic('trash')}</button></div>`; }).join('') || '<p class="note">ضيف الأصناف اللي بالعرض.</p>';
+    const extras = () => { const c = calc.offer(d); return d.extras.map((l, i) => lineRow(l, i, c.extras[i], 'extras')).join(''); };
+    const foot = () => { const c = calc.offer(d), rg = c.issues.length ? null : offerRange(c); return `<div class="live"><small>العرض بيكلّفك${c.issues.length ? ' (ناقصة)' : ''}</small><strong>${money(c.total)}</strong>${c.issues.length ? `<small class="amber">${esc(c.issues[0])}</small>` : `<small>${rg ? `البيع من ${num(rg.low.toFixed(2))} لـ ${num(rg.high.toFixed(2))} د.أ` : ''}</small>`}</div>`; };
+    const refresh = s => { const c = calc.offer(d); $$('.it', s.el).forEach((e, i) => { $('[data-ic]', e).innerHTML = money(c.items[i].cost); }); $$('[data-ex] .line', s.el).forEach((e, i) => { $('[data-lc]', e).innerHTML = lc(c.extras[i]); }); $('[data-foot]', s.el).innerHTML = foot(); };
+    const redraw = s => { $('[data-items]', s.el).innerHTML = items(); $('[data-ex]', s.el).innerHTML = extras(); refresh(s); };
+    refresh(sheet({
+      title: old ? 'تعديل العرض' : 'عرض جديد', cls: 'tall', dirty: () => JSON.stringify(d) !== was,
+      body: `<label class="fld"><span>اسم العرض</span><span class="box"><input data-f="name" maxlength="80" value="${esc(d.name)}" placeholder="دزينة مشكّلة" autocomplete="off"></span></label>${emojiRow(d.emoji)}
+        <h3>الأصناف</h3><div data-items>${items()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف صنف</button>
+        <h3>علب وتغليف وإضافات</h3><div data-ex>${extras()}</div><button type="button" class="btn add" data-act="addx">${ic('plus')}ضيف علبة أو إضافة</button>`,
+      foot: `<div data-foot></div><button class="btn main" data-act="save">حفظ</button>`,
+      onInput(el, s) {
+        const f = el.dataset.f; if (!f) return;
+        const [k, i, p] = f.split('.');
+        if (p) d[k][i][p] = p === 'unit' ? el.value : parseNum(el.value); else d[f] = el.value;
+        refresh(s);
+      },
+      async onAct(a, b, s) {
+        const i = +b.dataset.i;
+        if (a === 'emoji') { d.emoji = b.dataset.v; setSeg(b); }
+        if (a === 'inc' || a === 'dec') { const it = d.items[i]; it.qty = Math.max(1, (it.qty || 0) + (a === 'inc' ? 1 : -1)); $('input', b.parentNode).value = it.qty; refresh(s); }
+        if (a === 'rm') { d[b.dataset.k].splice(i, 1); redraw(s); }
+        if (a === 'add') pick({ title: 'أي صنف؟', products: true, onPick: (t, x) => { const e = d.items.find(k => k.id === x); if (e) e.qty = (e.qty || 0) + 1; else d.items.push({ id: x, qty: 1 }); redraw(s); } });
+        if (a === 'addx') pick({ title: 'شو بتضيف؟', bases: true, onPick: (t, x) => { d.extras.push(newLine(t, x)); redraw(s); } });
+        if (a === 'save') {
+          d.name = d.name.trim();
+          if (!d.name) return toast('اكتب اسم العرض');
+          if (!d.items.length) return toast('ضيف صنف واحد على الأقل');
+          delete d.demo;
+          if (!save(() => Store.put('offers', d))) return;
+          s.close(); toast('انحفظ'); if (!old) openOffer(d.id);
+        }
+      }
+    }));
+  }
+
+  /* ───── جرة الغاز ───── */
+  function gasSheet(done) {
+    const keys = ['gasPrice', 'gasKg', 'gasMode', 'gasA', 'gasB', 'gasM', 'gasH', 'gasKw'], d = Object.fromEntries(keys.map(k => [k, S()[k]])), was = JSON.stringify(d);
+    const how = () => d.gasMode === 'hours' ? field('الجرة بتكفّي كم ساعة تشغيل؟', 'gasH', d.gasH, { suf: 'ساعة', hint: 'احسب ساعات الفرن الفعلية من يوم ركّبتها لحد ما خلصت.' })
+      : d.gasMode === 'kw' ? field('قدرة الفرن', 'gasKw', d.gasKw, { suf: 'كيلوواط', hint: 'مكتوبة على لوحة الفرن. هاي على أعلى نار، فالرقم تقديري.' })
+      : `<div class="two">${field('وزن الجرة قبل', 'gasA', d.gasA, { suf: 'كيلو' })}${field('وزنها بعد', 'gasB', d.gasB, { suf: 'كيلو' })}</div>${field('وكم دقيقة اشتغل الفرن بينهم؟', 'gasM', d.gasM, { suf: 'دقيقة', hint: 'وزن الجرة كاملة بالحديد عادي، المهم الفرق. كل ما طال التشغيل صار الرقم أدق.' })}`;
+    const out = () => { const g = RC.gas(d); return g.kgPrice == null ? '<span class="dim">اكتب سعر الجرة ووزن الغاز</span>' : `<div><small>كيلو الغاز</small>${money(g.kgPrice)}</div>` + (g.minute == null ? '<span class="dim">باقي استهلاك الفرن</span>' : `<div><small>الفرن بالساعة</small>${num(trim(g.rate, 3))} كيلو</div><div><small>ساعة الفرن</small>${money(g.minute * 60)}</div>`); };
+    sheet({
+      title: 'جرة الغاز', dirty: () => JSON.stringify(d) !== was,
+      body: `<div class="two">${field('سعر الجرة', 'gasPrice', d.gasPrice, { suf: 'دينار' })}${field('وزن الغاز اللي فيها', 'gasKg', d.gasKg, { suf: 'كيلو', hint: 'الغاز لحاله بدون الحديد.' })}</div>
+        <div class="fld"><span>كيف نعرف كم بيحرق فرنك؟</span>${seg('gasMode', d.gasMode, [['weigh', 'بالوزن (الأدق)'], ['hours', 'كم ساعة بتكفّي'], ['kw', 'قدرة الفرن']])}</div><div data-how>${how()}</div><div class="calcbar" data-out aria-live="polite">${out()}</div>`,
+      foot: '<button class="btn main" data-act="save">حفظ</button>',
+      onInput(el, s) { if (el.dataset.f) { d[el.dataset.f] = parseNum(el.value); $('[data-out]', s.el).innerHTML = out(); } },
+      onAct(a, b, s) {
+        if (a === 'seg') { d.gasMode = b.dataset.v; setSeg(b); $('[data-how]', s.el).innerHTML = how(); $('[data-out]', s.el).innerHTML = out(); }
+        if (a === 'save') {
+          if (d.gasMode === 'weigh' && pos(d.gasA) && d.gasB != null && d.gasB >= d.gasA) return toast('الوزن بعد التشغيل لازم يكون أقل من قبل');
+          if (save(() => Store.commit([['settings', d]]))) { s.close(); toast(RC.gas(d).minute == null ? 'انحفظ، بس لسا ناقص عشان ينحسب الغاز' : 'انحفظ. هلأ حط دقايق الفرن بكل وصفة'); if (done) done(); }
+        }
+      }
+    });
+  }
+
+  /* ───── الإعدادات ───── */
+  const theme = () => { try { return localStorage.getItem('rc:theme') || 'auto'; } catch (e) { return 'auto'; } };
+  const syncText = () => ({ off: 'المزامنة مطفية', busy: 'عم بزامن…', ok: `كل شي محفوظ بالسحابة${Sync.at ? ` (${num(new Date(Sync.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))})` : ''}`, offline: 'ما في نت. شغلك محفوظ عالجهاز وبيترفع لما يرجع', error: 'ما زبطت المزامنة. شغلك محفوظ عالجهاز، جرّب كمان شوي' }[Sync.state]);
+  let installEvt = null;
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function vSet() {
+    const s = S(), g = RC.gas(s);
+    return `<div class="ph"><h1>الإعدادات</h1></div>
+      ${standalone ? '' : `<section class="card"><h2>نزّله على الموبايل</h2>${installEvt ? `<button class="btn main" data-act="install">${ic('phone')}نزّل التطبيق</button>` : `<p>${ios ? 'من سفاري: كبسة المشاركة، بعدين «إضافة إلى الشاشة الرئيسية».' : 'من كروم: القائمة ⋮، بعدين «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'}</p>`}</section>`}
+      <section class="card"><h2>${ic('flame')}الغاز</h2><p>${g.minute == null ? 'لسا ما عبّيت بيانات الجرة والفرن.' : `ساعة الفرن بتكلّفك ${money(g.minute * 60)}، وبيحرق ${num(trim(g.rate, 3))} كيلو بالساعة.`}</p><button class="btn ${g.minute == null ? 'main' : ''}" data-act="gas">${g.minute == null ? 'عبّي بيانات الجرة' : 'تعديل'}</button></section>
+      <section class="card"><h2>الربح والتسعير</h2><div class="two">${field('أقل ربح بترضاه', 'mmin', s.mmin, { suf: '%' })}${field('أعلى ربح', 'mmax', s.mmax, { suf: '%' })}</div><p class="note">النسبة من سعر البيع: ربح 50% يعني اللي بيكلّفك 0.30 بتبيعه 0.60. حدد الأعلى حسب أسعار السوق عندك.</p>
+        ${field('تقريب السعر لأقرب', 'step', s.step, { suf: 'دينار' })}${field('سعر ساعة الشغل', 'hour', s.hour, { suf: 'دينار' })}${field('مصاريف عامة (كهربا، إيجار…)', 'ohp', s.ohp, { suf: '%', hint: 'بتنزاد على تكلفة كل صنف.' })}<button class="btn main" data-act="save-set">حفظ</button></section>
+      <section class="card"><h2>${ic('cloud')}المزامنة بين الأجهزة</h2>${Sync.on ? `<p id="syncState">${syncText()}</p><div class="code"><bdi dir="ltr">${Sync.pretty()}</bdi></div><p class="note">احتفظ بالرمز: هو مفتاح بياناتك المشفّرة، وبدونه ما بترجع من السحابة. أي حدا معه الرمز بيشوفها وبيعدّلها.</p><div class="row"><button class="btn" data-act="sync-copy">${ic('copy')}انسخ الرمز</button><button class="btn" data-act="sync-now">زامن هلأ</button><button class="btn ghost" data-act="sync-off">وقّفها عالجهاز</button></div>`
+        : `<p>بياناتك هلأ على هالجهاز بس. فعّلها عشان تفتحها من الموبايل والكمبيوتر، وبتترفع مشفّرة.</p><div class="row"><button class="btn main" data-act="sync-on">فعّل المزامنة</button><button class="btn" data-act="sync-join">عندي رمز</button></div>`}</section>
+      <section class="card"><h2>الشكل</h2>${seg('theme', theme(), [['light', 'فاتح'], ['dark', 'داكن'], ['auto', 'مثل الجهاز']])}</section>
+      <section class="card"><h2>نسخة احتياطية</h2><div class="row"><button class="btn" data-act="export">نزّل ملف</button><label class="btn">رجّع من ملف<input type="file" id="imp" accept=".json,application/json" class="vh"></label></div></section>${demoBar()}`;
+  }
+  function applyTheme(t, ev) {
+    const set = () => {
+      const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      $('meta[name=theme-color]').content = dark ? '#170e19' : '#f5f1f6'; drawTop();
+    };
+    try { localStorage.setItem('rc:theme', t); } catch (e) { /* عادي */ }
+    if (!ev || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return set();
+    const r = ev.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.startViewTransition(set).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 480, easing: 'cubic-bezier(.3,0,.2,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+  }
+  function joinSheet(preset = '') {
+    sheet({
+      title: 'عندي رمز مزامنة', cls: 'small', body: `<label class="fld"><span>الرمز</span><span class="box"><input data-code dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" value="${esc(preset)}"></span><small>اللي على هالجهاز بينضاف للي بالسحابة، وما بينمحى شي.</small></label>`,
+      foot: '<button class="btn main" data-act="join">اربط الجهاز</button>',
+      async onAct(a, b, s) {
+        if (a !== 'join') return;
+        const c = $('[data-code]', s.el).value;
+        if (!Sync.valid(c)) return toast('الرمز 16 حرف ورقم. تأكد إنك نسخته كامل');
+        b.disabled = true; const r = await Sync.join(c); b.disabled = false;
+        if (r === 'ok') { s.close(); toast('انربط الجهاز'); draw(); } else toast(r === 'missing' ? 'ما لقيت بيانات بهالرمز. راجعه حرف حرف' : 'ما زبط الاتصال. تأكد من النت وجرّب كمان مرة');
+      }
+    });
+  }
+
+  /* ───── مثال جاهز ───── */
+  function demo() {
+    const id = {}, k = n => id[n] || (id[n] = Store.uid()), at = Date.now();
+    const I = (n, name, cat, price, qty, unit, x) => ['ings', { id: k(n), demo: 1, name, cat, price, qty, unit, waste: null, gpu: null, gf: 'yes', hist: [{ p: price, q: qty, n: unit, at }], ...x }];
+    const L = (n, qty, unit = 'g', t = 'i') => ({ t, id: k(n), qty, unit }), R = (n, name, emoji, lines, x) => ['recs', { id: k(n), demo: 1, name, emoji, kind: 'product', yield: 1, yunit: 'pc', lines, ...x }];
+    Store.commit([
+      I('fl', 'طحين خالي غلوتن', 'flour', 9, 5, 'kg'), I('ch', 'جبنة', 'dairy', 4, 300, 'g'), I('po', 'بطاطا', 'veg', 0.6, 1, 'kg', { waste: 15 }), I('sp', 'سبانخ', 'veg', 0.8, 1, 'kg', { waste: 25 }), I('on', 'بصل', 'veg', 0.5, 1, 'kg', { waste: 10 }),
+      I('ol', 'زيت زيتون', 'fat', 5, 1, 'l', { gpu: 915 }), I('ye', 'خميرة', 'flour', 1.2, 100, 'g'), I('su', 'سكر', 'sweet', 0.65, 1, 'kg'), I('bx', 'علبة كرتون', 'pack', 5, 50, 'pc'),
+      R('do', 'عجينة المعجنات', '🥣', [L('fl', 1000), L('ol', 80, 'ml'), L('ye', 12), L('su', 25)], { kind: 'base', yield: 1650, yunit: 'g' }),
+      R('r1', 'معجنة بطاطا', '🥔', [L('do', 55, 'g', 'r'), L('po', 40), L('on', 8), L('ol', 3)], { price: 0.35 }), R('r2', 'معجنة سبانخ', '🥬', [L('do', 55, 'g', 'r'), L('sp', 45), L('on', 10), L('ol', 4)], { price: 0.35 }), R('r3', 'معجنة جبنة', '🧀', [L('do', 55, 'g', 'r'), L('ch', 20)], { price: 0.6 }),
+      ['offers', { id: k('of'), demo: 1, name: 'دزينة مشكّلة', emoji: '🎁', items: [{ id: k('r1'), qty: 4 }, { id: k('r2'), qty: 4 }, { id: k('r3'), qty: 4 }], extras: [L('bx', 1, 'pc')], price: 4.75 }]
+    ]);
+  }
+  function clearDemo() { // المثال اللي صار داخل بشغلك الحقيقي بيضل
+    const keep = new Set(), mark = r => [...(r.lines || []), ...(r.items || []), ...(r.extras || [])].forEach(l => { if (keep.has(l.id)) return; keep.add(l.id); const x = calc.recs.get(l.id); if (x) mark(x); });
+    [...calc.live('recs'), ...calc.live('offers')].filter(r => !r.demo).forEach(mark);
+    Store.commit(RC.COLLS.flatMap(c => calc.live(c).filter(x => x.demo && !keep.has(x.id)).map(x => [c, { id: x.id, d: 1 }])).concat(RC.COLLS.flatMap(c => calc.live(c).filter(x => x.demo && keep.has(x.id)).map(({ demo: _, ...x }) => [c, x]))));
+  }
+
+  /* ───── الكبسات ───── */
+  const ACT = {
+    tab: b => go(b.dataset.v), 'new-ing': () => editIng(), 'edit-ing': b => editIng(b.dataset.id), 'new-rec': () => editRec(), 'open-rec': b => openRec(b.dataset.id), 'new-offer': () => calc.live('recs').some(r => r.kind === 'product') ? editOffer() : toast('ضيف أصناف أول، بعدين اجمعها بعرض'), 'open-offer': b => openOffer(b.dataset.id),
+    gas: () => gasSheet(), demo: () => { if (save(demo)) { go('recs'); toast('هاي أسعار مثال، غيّرها لأسعارك'); } },
+    'demo-clear': async () => { if (await confirmBox('مسح المثال؟', 'شغلك ما بيتأثر، وأي مكوّن مثال داخل بوصفاتك بيضل.', 'امسحه', true)) save(clearDemo); },
+    'quick-save': () => editIng(null, { price: quick.p, qty: quick.q, unit: quick.unit }),
+    theme: b => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', b),
+    seg: b => { if (b.dataset.k === 'kind') { recKind = b.dataset.v; draw(); } if (b.dataset.k === 'theme') { setSeg(b); applyTheme(b.dataset.v, b); } },
+    'save-set': () => {
+      const v = Object.fromEntries(['mmin', 'mmax', 'step', 'hour', 'ohp'].map(f => [f, parseNum($(`#main [data-f=${f}]`).value)]));
+      if (v.mmin == null || v.mmax == null || v.mmin > v.mmax || v.mmax >= 100) return toast('أقل ربح لازم يكون أصغر من الأعلى، والأعلى تحت 100%');
+      if (!pos(v.step)) return toast('التقريب لازم يكون أكبر من صفر، مثلاً 0.05');
+      if (save(() => Store.commit([['settings', v]]))) toast('انحفظ، وتحدّثت كل الأسعار');
+    },
+    'sync-pill': () => { go('set'); Sync.run(); }, 'sync-now': () => Sync.run(), 'sync-join': () => joinSheet(),
+    'sync-on': async b => { b.disabled = true; const ok = await Sync.start(); draw(); $('.code').scrollIntoView({ block: 'center' }); toast(ok ? 'تفعّلت. انسخ الرمز واحفظه' : 'ما زبط الاتصال، وبضل أحاول لحالي'); },
+    'sync-copy': async () => { try { await navigator.clipboard.writeText(Sync.pretty()); toast('انتسخ الرمز'); } catch (e) { toast('ما زبط النسخ، حدده بإيدك'); } },
+    'sync-off': async () => { if (await confirmBox('توقيف المزامنة عالجهاز؟', 'بياناتك بتضل هون وبالسحابة. احفظ الرمز قبل إذا بدك ترجع تربط.', 'وقّفها', true)) { Sync.stop(); draw(); } },
+    install: async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; draw(); },
+    export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([Store.exportFile()], { type: 'application/json' })); a.download = `recipe-cost-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  };
+  document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.closest('dialog') && ACT[b.dataset.act]) ACT[b.dataset.act](b); });
+  $('#main').addEventListener('input', e => {
+    const el = e.target, f = el.dataset.f; tidy(el);
+    if (el.id === 'q') { q = el.value; $('#list').innerHTML = VIEWS[tab].list(); }
+    if (tab === 'home' && f) {
+      quick[f] = f === 'unit' || f === 'uunit' ? el.value : parseNum(el.value);
+      if (f === 'unit') { const u = RC.unitsFor({ unit: quick.unit }); quick.uunit = u[0]; $('[data-f=uunit]').outerHTML = unitSel('uunit', u[0], u); }
+      quickOut();
+    }
+  });
+  $('#main').addEventListener('change', async e => {
+    if (e.target.id !== 'imp' || !e.target.files[0]) return;
+    const f = e.target.files[0]; e.target.value = '';
+    if (!await confirmBox('ترجيع النسخة؟', 'اللي بالملف بيرجع فوق الموجود بنفس الاسم، والباقي ما بينلمس.', 'رجّعها')) return;
+    try { const n = Store.importFile(await f.text()); toast(`رجعت النسخة (${num(n)} سجل)`); } catch (err) { console.warn(err); toast('هالملف مش نسخة احتياطية من التطبيق'); }
+  });
+  Store.on(why => {
+    if (why === 'sync') return drawTop();
+    recompute();
+    const typing = document.activeElement && document.activeElement.closest('#main') && document.activeElement.matches('input,select');
+    if (why === 'local' || !typing) draw(); // تحديث جاي من جهاز ثاني ما بيقطع عليك الكتابة
+    stack.forEach(s => { if (s.after && (why === 'local' || !s.el.contains(document.activeElement) || !document.activeElement.matches('input'))) { s.draw(); s.after(); } });
+  });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (tab === 'set') draw(); });
+  addEventListener('appinstalled', () => { installEvt = null; if (tab === 'set') draw(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme() === 'auto') applyTheme('auto'); });
+
+  applyTheme(theme()); draw();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('offline off', e));
+  Sync.run();
+})();

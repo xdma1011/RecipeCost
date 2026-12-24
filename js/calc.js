@@ -1,0 +1,218 @@
+/* الحسبة كلها هون: بدون شاشة وبدون تخزين، عشان تنفحص لحالها (tests/calc.test.js).
+   القاعدة: ما في تقريب إلا وقت العرض، وأي مكوّن ناقص بيطلع تنبيه بدل ما تنزل التكلفة بالغلط. */
+(function (root) {
+  'use strict';
+  const UNITS = {
+    g: { dim: 'w', f: 1, ar: 'غرام' }, kg: { dim: 'w', f: 1000, ar: 'كيلو' },
+    ml: { dim: 'v', f: 1, ar: 'مل' }, l: { dim: 'v', f: 1000, ar: 'لتر' },
+    pc: { dim: 'c', f: 1, ar: 'حبة' }
+  };
+  // الترتيب ثابت: هو نفسه ترتيب الألوان المفحوصة لعمى الألوان
+  const CATS = [
+    { id: 'dairy', ar: 'أجبان وألبان وبيض' }, { id: 'meat', ar: 'لحوم ودواجن' }, { id: 'sweet', ar: 'سكر وتحلية' },
+    { id: 'flour', ar: 'طحين ونشويات' }, { id: 'fat', ar: 'زيوت وبهارات' }, { id: 'veg', ar: 'خضار وحشوات' },
+    { id: 'pack', ar: 'تغليف' }, { id: 'ops', ar: 'غاز وشغل ومصاريف' }
+  ];
+  const pos = n => typeof n === 'number' && isFinite(n) && n > 0;
+  const nn = n => typeof n === 'number' && isFinite(n) && n >= 0;
+
+  function parseNum(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    const s = String(v == null ? '' : v).replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6F0)
+      .replace(/[٫,،]/g, '.').replace(/\s/g, '');
+    return /^(\d+\.?\d*|\.\d+)$/.test(s) ? parseFloat(s) : null;
+  }
+
+  // سعر الوحدة الأساسية (غرام / مل / حبة) بعد الهدر
+  function baseCost(ing) {
+    if (!ing || !nn(ing.price) || !pos(ing.qty) || !UNITS[ing.unit]) return null;
+    const w = nn(ing.waste) ? ing.waste : 0;
+    if (w >= 100) return null;
+    return ing.price / (ing.qty * UNITS[ing.unit].f * (1 - w / 100));
+  }
+  // gpu = وزن الحبة بالغرام، أو وزن اللتر بالغرام للسوائل
+  const gramsPerBase = ing => !pos(ing.gpu) ? null : UNITS[ing.unit].dim === 'v' ? ing.gpu / 1000 : UNITS[ing.unit].dim === 'c' ? ing.gpu : null;
+  function toBase(ing, qty, unit) {
+    const from = UNITS[unit], own = UNITS[ing.unit];
+    if (!from || !own) return null;
+    if (from.dim === own.dim) return qty * from.f;
+    const g = gramsPerBase(ing);
+    return from.dim === 'w' && g ? qty * from.f / g : null;
+  }
+  function unitsFor(ing) {
+    const own = UNITS[ing.unit].dim, all = Object.keys(UNITS);
+    return all.filter(u => UNITS[u].dim === own).concat(gramsPerBase(ing) ? ['g', 'kg'] : []);
+  }
+  const margin = (price, cost) => pos(price) ? (price - cost) / price * 100 : null;
+  // أقل سعر = أقل ربح بترضاه (تقريب لفوق)، أعلى سعر = أعلى ربح (تقريب لتحت)، والأنسب بنصهم
+  function range(cost, set) {
+    const lo = set.mmin, hi = set.mmax, step = pos(set.step) ? set.step : 0.05;
+    if (!pos(cost) || !(lo >= 0 && lo <= hi && hi < 100)) return null;
+    const at = (m, f) => f(+(cost / (1 - m / 100) / step).toFixed(6)) * step, r3 = n => +n.toFixed(3);
+    const low = at(lo, Math.ceil), high = Math.max(low, at(hi, Math.floor));
+    return { low: r3(low), mid: r3(Math.min(high, Math.max(low, at((lo + hi) / 2, Math.round)))), high: r3(high) };
+  }
+
+  /* الغاز: سعر الكيلو من الجرة × كم كيلو بيحرق الفرن بالساعة.
+     weigh = وزن الجرة قبل وبعد تشغيل معروف (الأدق)، hours = كم ساعة بتكفّي الجرة، kw = قدرة الفرن (تقدير: كيلو الغاز فيه 12.8 كيلوواط ساعة) */
+  const KWH_PER_KG = 12.8;
+  function gas(set) {
+    const kgPrice = pos(set.gasPrice) && pos(set.gasKg) ? set.gasPrice / set.gasKg : null;
+    let rate = null;
+    if (set.gasMode === 'hours') rate = pos(set.gasH) && pos(set.gasKg) ? set.gasKg / set.gasH : null;
+    else if (set.gasMode === 'kw') rate = pos(set.gasKw) ? set.gasKw / KWH_PER_KG : null;
+    else rate = pos(set.gasA) && nn(set.gasB) && set.gasA > set.gasB && pos(set.gasM) ? (set.gasA - set.gasB) / (set.gasM / 60) : null;
+    return { kgPrice, rate, minute: kgPrice != null && rate != null ? kgPrice * rate / 60 : null };
+  }
+
+  function Calc(db) {
+    const live = c => (db[c] || []).filter(x => !x.d);
+    const map = c => new Map(live(c).map(x => [x.id, x]));
+    const ings = map('ings'), recs = map('recs'), set = db.settings || {}, cache = new Map();
+    const ohp = nn(set.ohp) ? set.ohp / 100 : 0;
+
+    function line(l, path) {
+      const isRec = l.t === 'r', src = (isRec ? recs : ings).get(l.id);
+      const out = { t: l.t, id: l.id, qty: l.qty, unit: l.unit, name: src ? src.name : 'محذوف', cat: src && !isRec ? src.cat : 'base', cost: 0, groups: {}, issue: null, gf: '' };
+      if (!src) { out.issue = 'في مكوّن محذوف بالوصفة'; return out; }
+      let per, qty;
+      if (isRec) {
+        if (path.includes(l.id)) { out.issue = `«${src.name}» داخلة بنفسها`; return out; }
+        const r = recipe(l.id, path);
+        out.gf = r.gf;
+        if (r.issues.length) out.issue = `«${src.name}»: ${r.issues[0]}`;
+        if (!pos(src.yield) || !UNITS[src.yunit]) return out;
+        per = r.batch / (src.yield * UNITS[src.yunit].f);
+        qty = pos(l.qty) ? toBase({ unit: src.yunit }, l.qty, l.unit) : null;
+        if (qty != null) for (const k in r.batchGroups) out.groups[k] = r.batchGroups[k] / (src.yield * UNITS[src.yunit].f) * qty;
+      } else {
+        out.gf = src.gf || '';
+        per = baseCost(src);
+        if (per == null) { out.issue = `«${src.name}» بدون سعر أو كمية شراء`; return out; }
+        qty = pos(l.qty) ? toBase(src, l.qty, l.unit) : null;
+      }
+      if (!pos(l.qty)) { out.issue = `كمية «${src.name}» ناقصة`; return out; }
+      if (qty == null) { out.issue = `وحدة «${src.name}» ما بتركب مع وحدة الشراء`; return out; }
+      out.cost = per * qty;
+      if (!isRec) out.groups[src.cat] = out.cost;
+      return out;
+    }
+    const gfOf = lines => !lines.length ? '' : lines.some(l => l.gf === 'no') ? 'no' : lines.every(l => l.gf === 'yes') ? 'yes' : '';
+    const addGroups = (to, from) => { for (const k in from) to[k] = (to[k] || 0) + from[k]; };
+
+    // نفس الحسبة للوصفة المحفوظة وللمسودة اللي لسا بتتعدّل
+    function compute(r, path) {
+      const lines = (r.lines || []).map(l => line(l, path));
+      const issues = lines.filter(l => l.issue).map(l => l.issue), batchGroups = {};
+      lines.forEach(l => addGroups(batchGroups, l.groups));
+      if (!lines.length) issues.push('ما في مكونات لسا');
+      if (!pos(r.yield)) issues.push('كم بتطلّع الوصفة؟');
+      const y = pos(r.yield) ? r.yield : 1, g = gas(set);
+      // الدقايق بتنقسم على اللي بيطلع فيها فعلاً (صينية كاملة مثلاً)، مش على كمية الوصفة
+      let labor = 0, gasCost = 0;
+      if (pos(r.mins)) {
+        if (!pos(set.hour)) issues.push('سعر ساعة الشغل ناقص بالإعدادات');
+        if (!pos(r.mper)) issues.push('وقت الشغل بيطلّع كم؟');
+        if (pos(set.hour) && pos(r.mper)) labor = r.mins / 60 * set.hour / r.mper * y;
+      }
+      if (pos(r.gmins)) {
+        if (g.minute == null) issues.push('بيانات جرة الغاز ناقصة بالإعدادات');
+        if (!pos(r.gper)) issues.push('الفرن بيوسع كم بالمرة؟');
+        if (g.minute != null && pos(r.gper)) gasCost = r.gmins * g.minute / r.gper * y;
+      }
+      const mat = lines.reduce((s, l) => s + l.cost, 0);
+      const other = nn(r.other) ? r.other : 0, ops = labor + gasCost + other;
+      if (ops > 0) batchGroups.ops = (batchGroups.ops || 0) + ops;
+      const batch = mat + ops;
+      // المصاريف العامة بتنحسب مرة وحدة على الصنف النهائي، مش على التحضيرات كمان
+      const over = r.kind === 'base' ? 0 : batch * ohp;
+      const groups = {};
+      for (const k in batchGroups) groups[k] = batchGroups[k] / y;
+      if (over) groups.ops = (groups.ops || 0) + over / y;
+      return { lines, issues, mat, labor, gas: gasCost, other, y, batch, batchGroups, over, total: batch + over, unit: (batch + over) / y, groups, gf: gfOf(lines) };
+    }
+    function recipe(id, path) {
+      path = path || [];
+      const r = recs.get(id);
+      if (!r) return { lines: [], issues: ['الصنف محذوف'], mat: 0, labor: 0, gas: 0, other: 0, y: 1, batch: 0, batchGroups: {}, over: 0, total: 0, unit: 0, groups: {}, gf: '' };
+      if (cache.has(id)) return cache.get(id);
+      const res = compute(r, path.concat(id));
+      if (!path.length) cache.set(id, res);
+      return res;
+    }
+    function offer(o) {
+      const issues = [], groups = {}, items = (o.items || []).map(it => {
+        const r = recs.get(it.id), c = recipe(it.id), n = pos(it.qty) ? it.qty : 0;
+        if (c.issues.length) issues.push(r ? `«${r.name}»: ${c.issues[0]}` : 'في صنف محذوف بالعرض');
+        if (!n) issues.push(`كمية «${r ? r.name : 'محذوف'}» ناقصة`);
+        for (const k in c.groups) groups[k] = (groups[k] || 0) + c.groups[k] * n;
+        return { id: it.id, qty: it.qty, name: r ? r.name : 'محذوف', emoji: r ? r.emoji : '', unit: c.unit, cost: c.unit * n, regular: r && pos(r.price) ? r.price * n : null };
+      });
+      const extras = (o.extras || []).map(l => line(l, []));
+      extras.forEach(l => { if (l.issue) issues.push(l.issue); addGroups(groups, l.groups); });
+      const ex = extras.reduce((s, l) => s + l.cost, 0), over = ex * ohp;
+      if (over) groups.ops = (groups.ops || 0) + over;
+      if (!items.length) issues.push('ما في أصناف بالعرض لسا');
+      const total = items.reduce((s, i) => s + i.cost, 0) + ex + over;
+      const regular = items.length && items.every(i => i.regular != null) ? items.reduce((s, i) => s + i.regular, 0) : null;
+      return { items, extras, issues, groups, total, over, regular };
+    }
+    const lineUses = (l, t, id) => l.t === t && l.id === id;
+    const uses = (t, id) => ({
+      recs: live('recs').filter(r => (r.lines || []).some(l => lineUses(l, t, id))),
+      offers: live('offers').filter(o => (t === 'r' && (o.items || []).some(i => i.id === id)) || (o.extras || []).some(l => lineUses(l, t, id)))
+    });
+    // كل الأصناف اللي بتتأثر، حتى لو المكوّن داخل عن طريق عجينة
+    function affected(ingId) {
+      const seen = new Set(), walk = (t, id) => uses(t, id).recs.forEach(r => { if (!seen.has(r.id)) { seen.add(r.id); walk('r', r.id); } });
+      walk('i', ingId);
+      return [...seen].map(id => recs.get(id));
+    }
+    function reaches(from, target) { // هل from بتحتوي target؟ (لمنع الدوران)
+      const seen = new Set(), go = id => id === target || (!seen.has(id) && !!seen.add(id) && ((recs.get(id) || {}).lines || []).some(l => l.t === 'r' && go(l.id)));
+      return go(from);
+    }
+    return { ings, recs, live, recipe, draft: r => compute(r, r.id ? [r.id] : []), offer, line: l => line(l, []), uses, affected, reaches };
+  }
+
+  /* ───── تنظيف أي بيانات جاية من ملف أو من السحابة ───── */
+  const COLLS = ['ings', 'recs', 'offers'];
+  const ID = /^[a-z0-9]{4,32}$/;
+  const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+  const num = v => nn(v) ? v : null;
+  const arr = (v, f) => Array.isArray(v) ? v.slice(0, 300).map(f).filter(Boolean) : [];
+  const unit = (v, d) => Object.prototype.hasOwnProperty.call(UNITS, v) ? v : d;
+  const cLine = l => l && ID.test(l.id) ? { t: l.t === 'r' ? 'r' : 'i', id: l.id, qty: num(l.qty), unit: unit(l.unit, 'g') } : null;
+  function cleanRecord(c, x) {
+    if (!x || typeof x !== 'object' || !ID.test(x.id)) return null;
+    const b = { id: x.id, u: nn(x.u) ? x.u : 0 };
+    if (x.d) return { ...b, d: 1 };
+    if (x.demo) b.demo = 1;
+    b.name = str(x.name, 80) || 'بدون اسم';
+    if (c === 'ings') return { ...b, cat: CATS.some(k => k.id === x.cat && k.id !== 'ops') ? x.cat : 'veg', price: num(x.price), qty: num(x.qty), unit: unit(x.unit, 'g'), waste: num(x.waste), gpu: num(x.gpu), gf: x.gf === 'yes' || x.gf === 'no' ? x.gf : '', hist: arr(x.hist, h => h && nn(h.p) && pos(h.q) ? { p: h.p, q: h.q, n: unit(h.n, 'g'), at: nn(h.at) ? h.at : 0 } : null).slice(-20) };
+    b.emoji = str(x.emoji, 12) || '🥟';
+    b.price = num(x.price);
+    if (c === 'recs') return { ...b, kind: x.kind === 'base' ? 'base' : 'product', yield: num(x.yield), yunit: unit(x.yunit, 'pc'), lines: arr(x.lines, cLine), mins: num(x.mins), mper: num(x.mper), gmins: num(x.gmins), gper: num(x.gper), other: num(x.other) };
+    return { ...b, items: arr(x.items, i => i && ID.test(i.id) ? { id: i.id, qty: num(i.qty) } : null), extras: arr(x.extras, cLine) };
+  }
+  const pct = s => nn(s.mmin) && nn(s.mmax) && s.mmin <= s.mmax && s.mmax < 100 ? { mmin: s.mmin, mmax: s.mmax } : { mmin: 40, mmax: 65 };
+  function clean(db) {
+    db = db && typeof db === 'object' ? db : {};
+    const s = db.settings && typeof db.settings === 'object' ? db.settings : {}, out = {};
+    COLLS.forEach(c => { const m = new Map(); (Array.isArray(db[c]) ? db[c] : []).forEach(x => { const r = cleanRecord(c, x); if (r) m.set(r.id, r); }); out[c] = [...m.values()]; });
+    out.settings = { u: nn(s.u) ? s.u : 0, ...pct(s), step: pos(s.step) ? s.step : 0.05, hour: num(s.hour), ohp: num(s.ohp),
+      gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw'].includes(s.gasMode) ? s.gasMode : 'weigh', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw) };
+    return out;
+  }
+  // دمج جهازين: لكل سجل، آخر تعديل بيفوز. والتعادل بينحسم بنفس الطريقة على كل الأجهزة
+  const newer = (a, b) => !a ? b : !b ? a : a.u !== b.u ? (a.u > b.u ? a : b) : (JSON.stringify(a) >= JSON.stringify(b) ? a : b);
+  function merge(a, b) {
+    const out = { settings: newer(a.settings, b.settings) };
+    COLLS.forEach(c => { const m = new Map(a[c].map(x => [x.id, x])); b[c].forEach(x => m.set(x.id, newer(m.get(x.id), x))); out[c] = [...m.values()]; });
+    return out;
+  }
+  const signature = db => JSON.stringify([db.settings, ...COLLS.map(c => [...db[c]].sort((x, y) => x.id < y.id ? -1 : 1))]);
+
+  const api = { UNITS, CATS, COLLS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, clean, merge, signature };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RC = api;
+})(typeof window !== 'undefined' ? window : globalThis);
