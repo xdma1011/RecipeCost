@@ -5,6 +5,7 @@
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const pos = n => typeof n === 'number' && n > 0;
+  const uAr = u => u === RC.BATCH ? 'طبخة كاملة' : UNITS[u].ar;
   const EMOJI = ['🥟', '🥧', '🧀', '🥔', '🥬', '🍗', '🥩', '🍕', '🥐', '🥖', '🍞', '🫓', '🧁', '🍰', '🍪', '🎂', '🍫', '🥪', '🌯', '🧆', '🍅', '🥚', '🌽', '🥗', '🥣', '☕', '📦', '🎁'];
   const P = {
     home: '<path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5"/>', ings: '<path d="M6 8.5h12l1 11.5H5L6 8.5ZM8 8.5V5.5a4 4 0 0 1 8 0v3M9.5 13.5h5"/>',
@@ -129,7 +130,7 @@
   }
   const nInput = (f, val, x = '') => `<input class="num" type="text" inputmode="decimal" autocomplete="off" data-f="${f}" value="${val == null ? '' : val}" ${x}>`;
   const field = (label, f, val, { suf = '', hint = '', ph = '' } = {}) => `<label class="fld"><span>${label}</span><span class="box">${nInput(f, val, `placeholder="${ph}"`)}${suf ? `<em>${suf}</em>` : ''}</span>${hint ? `<small>${hint}</small>` : ''}</label>`;
-  const unitSel = (f, val, list) => `<select data-f="${f}" aria-label="الوحدة">${list.map(u => `<option value="${u}" ${u === val ? 'selected' : ''}>${UNITS[u].ar}</option>`).join('')}</select>`;
+  const unitSel = (f, val, list) => `<select data-f="${f}" aria-label="الوحدة">${list.map(u => `<option value="${u}" ${u === val ? 'selected' : ''}>${uAr(u)}</option>`).join('')}</select>`;
   const seg = (f, val, opts) => `<div class="seg" role="group">${opts.map(([v, t]) => `<button type="button" data-act="seg" data-k="${f}" data-v="${v}" aria-pressed="${v === val}">${t}</button>`).join('')}</div>`;
   const setSeg = b => $$('button', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b));
   const emojiRow = cur => `<div class="emojis" role="group" aria-label="الأيقونة">${EMOJI.map(e => `<button type="button" data-act="emoji" data-v="${e}" aria-pressed="${e === cur}">${e}</button>`).join('')}</div>`;
@@ -157,7 +158,7 @@
       <button class="btn on-hero" data-act="quick-save">${ic('plus')}احفظها كمكوّن</button></section>
       ${empty ? `<section class="card start"><h2>كيف بتمشي؟</h2><ol><li><b>المكونات</b><span>شو اشتريت، كم الكمية، وبكم.</span></li><li><b>الأصناف</b><span>كم غرام من كل مكوّن بالحبة، وكم دقيقة بالفرن.</span></li><li><b>العروض</b><span>6 بطاطا + 6 سبانخ: كم بتكلّف وكم بتربح.</span></li></ol>
         <div class="row"><button class="btn main" data-act="new-ing">${ic('plus')}أول مكوّن</button><button class="btn" data-act="demo">جرّب مثال جاهز</button></div></section>` : ''}
-      ${gasOk ? '' : `<button class="card gascta" data-act="gas"><span class="blob">${ic('flame')}</span><span><b>عرّفني على جرة الغاز</b><small>وزنها وسعرها وكم بيحرق فرنك، وبيصير الغاز محسوب على كل حبة.</small></span>${ic('go')}</button>`}
+      ${gasOk ? '' : `<button class="card gascta" data-act="gas"><span class="blob">${ic('flame')}</span><span><b>عرّفني على جرة الغاز</b><small>سعرها ووزنها ونوع فرنك، وبيصير الغاز محسوب بالتقدير على كل حبة.</small></span>${ic('go')}</button>`}
       ${empty ? '' : `<section class="stats"><div class="card"><small>متوسط الربح من سعر البيع</small><strong>${avg == null ? '—' : pc(avg)}</strong></div><div class="card"><small>أصناف محسوبة</small><strong>${num(ok.length + '/' + prods.length)}</strong></div></section>
       ${look.length ? `<h2 class="sec">بدها انتباهك</h2><div class="card list">${look.slice(0, 6).map(p => `<button data-act="open-rec" data-id="${p.r.id}"><span class="em">${esc(p.r.emoji)}</span><b>${esc(p.r.name)}</b>${pill(p.st)}</button>`).join('')}</div>` : ''}
       ${best.length ? `<h2 class="sec">أكثر أصناف بتربّح بالحبة</h2><div class="card list">${best.map(p => `<button data-act="open-rec" data-id="${p.r.id}"><span class="em">${esc(p.r.emoji)}</span><b>${esc(p.r.name)}</b><span class="prof">${money(p.r.price - p.c.unit)}</span></button>`).join('')}</div>` : ''}`}
@@ -295,7 +296,7 @@
     });
   }
   const srcOf = l => l.t === 'r' ? calc.recs.get(l.id) : calc.ings.get(l.id);
-  const lineUnits = l => { const s = srcOf(l); const u = !s ? [l.unit] : l.t === 'r' ? RC.unitsFor({ unit: s.yunit }) : RC.unitsFor(s); return u.includes(l.unit) ? u : [...u, l.unit]; };
+  const lineUnits = l => { const s = srcOf(l); const u = !s ? [l.unit] : l.t === 'r' ? [...RC.unitsFor({ unit: s.yunit }), RC.BATCH] : RC.unitsFor(s); return u.includes(l.unit) ? u : [...u, l.unit]; };
   const newLine = (t, id) => { const l = { t, id, qty: null, unit: 'g' }, s = srcOf(l); l.unit = { w: 'g', v: 'ml', c: 'pc' }[UNITS[t === 'r' ? s.yunit : s.unit].dim]; if (l.unit === 'pc') l.qty = 1; return l; };
   const lineRow = (l, i, c, key) => { const s = srcOf(l); return `<div class="line" data-i="${i}"><b class="grow">${l.t === 'r' ? `<span class="em">${esc(s ? s.emoji : '')}</span>` : dot(s ? s.cat : 'ops')}${esc(s ? s.name : 'محذوف')}</b><span class="lc" data-lc>${lc(c)}</span><span class="box">${nInput(`${key}.${i}.qty`, l.qty, 'aria-label="الكمية" placeholder="كم؟"')}${unitSel(`${key}.${i}.unit`, l.unit, lineUnits(l))}</span><button type="button" class="ib" data-act="rm" data-k="${key}" data-i="${i}" aria-label="شيل من الوصفة">${ic('trash')}</button></div>`; };
   const lc = c => c.issue ? `<em class="amber">${ic('warn')}</em>` : money(c.cost);
@@ -308,7 +309,7 @@
     const U = () => UNITS[d.yunit].ar;
     const yieldBox = () => d.kind === 'base'
       ? `<div class="two">${field('المقادير بتطلّع', 'yield', d.yield, { hint: 'الوزن بعد التحضير، مش مجموع المكونات.' })}<label class="fld"><span>الوحدة</span><span class="box">${unitSel('yunit', d.yunit, Object.keys(UNITS))}</span></label></div>`
-      : field('المقادير اللي فوق بتطلّع كم حبة؟', 'yield', d.yield, { suf: 'حبة', hint: 'خليها 1 إذا المقادير لحبة وحدة.' });
+      : field('المقادير اللي فوق بتطلّع كم حبة؟', 'yield', d.yield, { suf: 'حبة', hint: 'عدّ الحبات السليمة اللي طلعت معك فعلاً (المحروق والمكسور ما بينحسب)، وهيك بتطلع كلفة الحبة بالضبط. خليها 1 إذا المقادير لحبة وحدة.' });
     const times = () => `<div class="fld"><span>${ic('flame')}الغاز</span><div class="phrase">الفرن بيشتغل ${nInput('gmins', d.gmins, 'aria-label="دقايق الفرن"')} دقيقة وبيوسع ${nInput('gper', d.gper, 'aria-label="كم بيوسع الفرن"')} ${U()} بالمرة</div><small>احسب التسخين كمان. <button type="button" class="link" data-act="gas">${RC.gas(S()).minute == null ? 'عبّي بيانات الجرة' : 'بيانات الجرة'}</button></small></div>
       <div class="fld"><span>الشغل (اختياري)</span><div class="phrase">بـ ${nInput('mins', d.mins, 'aria-label="دقايق الشغل"')} دقيقة بنجهّز ${nInput('mper', d.mper, 'aria-label="كم بنجهز"')} ${U()}</div><small>سعر ساعة الشغل من الإعدادات.</small></div>
       ${field('مصروف ثاني على المقادير كلها (اختياري)', 'other', d.other, { suf: 'دينار' })}`;
@@ -325,6 +326,7 @@
         ${emojiRow(d.emoji)}
         ${seg('kind', d.kind, [['product', 'صنف للبيع'], ['base', 'تحضيرة (عجينة، حشوة)']])}
         <h3>المقادير</h3><div data-lines>${lines()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف مكوّن أو تحضيرة</button>
+        <p class="note">عجنت العجينة كلها؟ ضيفها واختار وحدتها «طبخة كاملة»، واكتب الحشوة كلها، وتحت اكتب كم حبة طلعت.</p>
         <div data-yield>${yieldBox()}</div><h3>الغاز والشغل</h3><div data-times>${times()}</div>
         <div data-price>${d.kind === 'product' ? field('سعر بيعك للحبة (اختياري)', 'price', d.price, { suf: 'دينار' }) : ''}</div>`,
       foot: `<div data-foot>${foot()}</div><button class="btn main" data-act="save">حفظ</button>`,
@@ -333,6 +335,7 @@
         const [k, i, p] = f.split('.');
         if (p) d[k][i][p] = p === 'unit' ? el.value : parseNum(el.value);
         else d[f] = f === 'name' || f === 'yunit' ? el.value : parseNum(el.value);
+        if (p === 'unit' && el.value === RC.BATCH) { d[k][i].qty = 1; $('input', el.parentNode).value = 1; } // طبخة كاملة = 1 إلا إذا غيّرها
         if (f === 'yunit') $('[data-times]', s.el).innerHTML = times();
         refresh(s);
       },
@@ -370,10 +373,11 @@
     }
     return r;
   }
-  function lab(cost, rg, price, regular) {
+  function lab(cost, rg, price, regular, tip = '', n = 1) {
     if (!rg) return '';
+    const reco = `<p class="reco"><b>اقتراحي: بيع ${regular === undefined ? 'الحبة' : 'العرض'} بـ ${money(rg.mid)}</b> بتربح ${money(rg.mid - cost)} ${regular === undefined ? 'بكل حبة' : 'بكل عرض'} (${pc(RC.margin(rg.mid, cost))} من السعر). ${tip.replace('{N}', money(rg.mid * n)).replace('{P}', money((rg.mid - cost) * n))}</p>`;
     const start = pos(price) ? price : rg.mid, max = Math.max(rg.high * 1.4, start * 1.2, regular || 0), col = (k, t, p) => `<button type="button" data-act="try" data-v="${p}" class="${k}"><small>${t}</small><strong>${num(p.toFixed(2))}</strong><span>ربح ${num(fix(p - cost))}</span><em>${pc(RC.margin(p, cost))}</em></button>`;
-    return `<h3>بكم تبيع؟</h3><div class="trio">${col('lo', 'أقل سعر', rg.low)}${col('mid', 'الأنسب', rg.mid)}${col('hi', 'أعلى سعر', rg.high)}</div>
+    return `<h3>بكم تبيع؟</h3>${reco}<div class="trio">${col('lo', 'أقل سعر', rg.low)}${col('mid', 'الأنسب', rg.mid)}${col('hi', 'أعلى سعر', rg.high)}</div>
       <p class="note">محسوبة على ربح من ${pc(S().mmin)} إلى ${pc(S().mmax)} من سعر البيع. <button type="button" class="link" data-act="goto-set">غيّرها</button></p>
       <div class="lab" data-cost="${cost}" data-reg="${regular || ''}"><div class="lab-top"><label for="labP">جرّب سعر</label><span class="box">${nInput('lab', trim(start, 3), 'id="labP"')}<em>دينار</em></span></div>
       <input type="range" min="${(cost * 0.8).toFixed(2)}" max="${max.toFixed(2)}" step="0.01" value="${start}" data-range aria-label="السعر"><div data-lab></div>
@@ -400,7 +404,17 @@
   const breakdown = (rows, total) => `<table class="bd"><tbody>${rows.filter(r => r.cost > 0 || r.issue).sort((a, b) => b.cost - a.cost).map(r => `<tr><td>${r.mark}${esc(r.name)}<small>${r.sub || ''}</small></td><td>${total ? pc(r.cost / total * 100) : ''}</td><td>${r.issue ? `<em class="amber">ناقص</em>` : money(r.cost)}</td></tr>`).join('')}</tbody></table>`;
   const legend = g => `<div class="legend">${CATS.filter(c => g[c.id] > 0).map(c => `<span>${dot(c.id)}${c.ar}</span>`).join('')}</div>`;
   const lineMark = l => l.t === 'r' ? `<span class="em">${esc((calc.recs.get(l.id) || {}).emoji || '')}</span>` : dot(l.cat);
-  const qtyTxt = (q0, u) => q0 == null ? '' : `${num(trim(q0, 2))} ${UNITS[u].ar}`;
+  const qtyTxt = (q0, u) => q0 == null ? '' : `${num(trim(q0, 2))} ${uAr(u)}`;
+  // الطبخة الكاملة بتنعرض بوزنها الفعلي للحبة، مش «0.03 طبخة»
+  const lineQty = (l, div) => l.unit === RC.BATCH ? (l.bq == null ? '' : qtyTxt(l.bq / div, l.bu)) : qtyTxt(l.qty == null ? null : l.qty / div, l.unit);
+  // كم حبة بتطلع من طبخة كاملة من كل تحضيرة داخلة بالصنف
+  const makes = c => {
+    const m = new Map();
+    c.lines.forEach(l => { if (l.t === 'r' && pos(l.bq) && pos(l.full)) { const x = m.get(l.id) || { id: l.id, name: l.name, full: l.full, bu: l.bu, each: 0 }; x.each += l.bq / c.y; m.set(l.id, x); } });
+    return [...m.values()].map(x => ({ ...x, n: x.full / x.each }));
+  };
+  const countRows = rows => rows.length ? `<h3>كم حبة بتطلع؟</h3><table class="bd"><tbody>${rows.map(r => `<tr><td>${r.mark || ''}${esc(r.name)}<small>${r.sub || ''}</small></td><td></td><td><b>${r.val}</b></td></tr>`).join('')}</tbody></table>` : '';
+  const pieces = n => `${num(trim(n, 1))} حبة`;
 
   function openRec(id) {
     const rec = () => calc.recs.get(id);
@@ -410,9 +424,13 @@
       render() {
         const r = rec(); if (!r) return '<p class="note">هالصنف انحذف.</p>';
         const c = calc.recipe(id), y = c.y, base = r.kind === 'base', bad = c.issues.length;
-        const rows = [...c.lines.map(l => ({ name: l.name, sub: qtyTxt(l.qty == null ? null : l.qty / (base ? 1 : y), l.unit), cost: l.cost / y, issue: l.issue, mark: lineMark(l) })), { name: 'الغاز', cost: c.gas / y }, { name: 'الشغل', cost: c.labor / y }, { name: 'مصروف ثاني', cost: c.other / y }, { name: 'مصاريف عامة', sub: pc(S().ohp || 0), cost: c.over / y }].map(x => ({ mark: dot('ops'), ...x }));
+        const rows = [...c.lines.map(l => ({ name: l.name, sub: lineQty(l, base ? 1 : y), cost: l.cost / y, issue: l.issue, mark: lineMark(l) })), { name: 'الغاز', cost: c.gas / y }, { name: 'الشغل', cost: c.labor / y }, { name: 'مصروف ثاني', cost: c.other / y }, { name: 'مصاريف عامة', sub: pc(S().ohp || 0), cost: c.over / y }].map(x => ({ mark: dot('ops'), ...x }));
+        // تحضيرة: كم حبة بتطلّع من كل صنف بيستعملها. صنف: كم حبة طلعت الطبخة، وكم بتطلّع كل عجينة داخلة فيه
+        const counts = base ? calc.uses('r', id).recs.filter(p => p.kind === 'product').flatMap(p => makes(calc.recipe(p.id)).filter(m => m.id === id).map(m => ({ mark: `<span class="em">${esc(p.emoji)}</span>`, name: p.name, sub: `${qtyTxt(m.each, m.bu)} للحبة`, val: pieces(m.n) })))
+          : [...(y > 1 ? [{ name: 'هالطبخة طلّعت', sub: `كلّفت كلها ${money(c.total)}`, val: pieces(y) }] : []), ...makes(c).map(m => ({ mark: lineMark({ t: 'r', id: m.id }), name: `طبخة «${m.name}» الكاملة بتكفّي`, sub: `${qtyTxt(m.each, m.bu)} للحبة`, val: pieces(m.n) }))];
+        const tip = (y > 1 ? `الطبخة كلها (${pieces(y)}) بتجيب {N}، منها ربح {P}. ` : '') + (c.gf === 'yes' ? 'والخالي من الغلوتن بينباع أغلى من العادي، فما في داعي تنزل عن هالسعر.' : '');
         return `<div class="big">${ring(c.groups, `<small>${base ? 'المقادير كلها' : 'تكلفة الحبة'}</small><strong>${num(fix(base ? c.batch : c.unit))}</strong><small>${base ? 'د.أ' : trim(c.unit * 100, 1) + ' قرش'}</small>`, 'xl')}${legend(c.groups)}${gfBadge(c.gf)}${base && !bad ? `<div>${baseUnit(r, c)}</div>` : ''}</div>${issuesBox(c.issues)}
-          ${bad || base ? '' : lab(c.unit, RC.range(c.unit, S()), r.price)}<h3>وين راحت التكلفة؟</h3>${breakdown(base ? rows.map(x => ({ ...x, cost: x.cost * y })) : rows, base ? c.batch : c.unit)}`;
+          ${bad ? '' : countRows(counts)}${bad || base ? '' : lab(c.unit, RC.range(c.unit, S()), r.price, undefined, tip, y)}<h3>وين راحت التكلفة؟</h3>${breakdown(base ? rows.map(x => ({ ...x, cost: x.cost * y })) : rows, base ? c.batch : c.unit)}`;
       },
       foot: `<button class="btn main" data-act="edit">${ic('edit')}تعديل الوصفة</button><button class="btn" data-act="dup">${ic('copy')}نسخة</button><button class="btn ghost" data-act="del" aria-label="حذف">${ic('trash')}</button>`,
       onInput: labInput,
@@ -440,7 +458,7 @@
       render() {
         const o = rec(); if (!o) return '<p class="note">هالعرض انحذف.</p>';
         const c = calc.offer(o), rg = c.issues.length ? null : offerRange(c);
-        const rows = [...c.items.map(i => ({ name: i.name, sub: `${num(trim(i.qty || 0, 2))} × ${num(fix(i.unit))}`, cost: i.cost, mark: `<span class="em">${esc(i.emoji)}</span>` })), ...c.extras.map(l => ({ name: l.name, sub: qtyTxt(l.qty, l.unit), cost: l.cost, issue: l.issue, mark: lineMark(l) })), { name: 'مصاريف عامة على التغليف', cost: c.over, mark: dot('ops') }];
+        const rows = [...c.items.map(i => ({ name: i.name, sub: `${num(trim(i.qty || 0, 2))} × ${num(fix(i.unit))}`, cost: i.cost, mark: `<span class="em">${esc(i.emoji)}</span>` })), ...c.extras.map(l => ({ name: l.name, sub: lineQty(l, 1), cost: l.cost, issue: l.issue, mark: lineMark(l) })), { name: 'مصاريف عامة على التغليف', cost: c.over, mark: dot('ops') }];
         return `<div class="big">${ring(c.groups, `<small>العرض بيكلّفك</small><strong>${num(fix(c.total))}</strong><small>د.أ</small>`, 'xl')}${legend(c.groups)}</div>${issuesBox(c.issues)}
           ${c.regular != null ? `<p class="note">الأصناف لحالها بتنباع بـ ${money(c.regular)}.${rg && c.regular < rg.low ? ' <b class="amber">وهاد أصلاً تحت أقل ربح عندك، فالعرض ما بيزبط قبل ما ترفع أسعار الأصناف.</b>' : ''}</p>` : c.items.length ? '<p class="note">حط سعر بيع لكل صنف عشان يبيّن كم بيوفّر الزبون.</p>' : ''}
           ${lab(c.total, rg, o.price, c.regular)}<h3>من شو مكوّن؟</h3>${breakdown(rows, c.total)}`;
@@ -496,19 +514,23 @@
 
   /* ───── جرة الغاز ───── */
   function gasSheet(done) {
-    const keys = ['gasPrice', 'gasKg', 'gasMode', 'gasA', 'gasB', 'gasM', 'gasH', 'gasKw'], d = Object.fromEntries(keys.map(k => [k, S()[k]])), was = JSON.stringify(d);
-    const how = () => d.gasMode === 'hours' ? field('الجرة بتكفّي كم ساعة تشغيل؟', 'gasH', d.gasH, { suf: 'ساعة', hint: 'احسب ساعات الفرن الفعلية من يوم ركّبتها لحد ما خلصت.' })
+    const keys = ['gasPrice', 'gasKg', 'gasMode', 'gasOven', 'gasA', 'gasB', 'gasM', 'gasH', 'gasKw'], d = Object.fromEntries(keys.map(k => [k, S()[k]]));
+    if (RC.gas(d).rate == null && d.gasMode === 'weigh') d.gasMode = 'est'; // أول مرة: التقدير الجاهز، بدون وزن ولا حسابات
+    const was = JSON.stringify(d);
+    const how = () => d.gasMode === 'est' ? `<div class="fld"><span>أي فرن عندك؟</span>${seg('gasOven', d.gasOven, [['home', 'فرن بيت'], ['big', 'فرن بيت كبير (90 سم)'], ['pro', 'فرن محل']])}<small>رقم تقريبي لاستهلاك الفرن، بيكفي لحساب التكلفة. بدك أدق؟ جرّب طريقة الوزن.</small></div>`
+      : d.gasMode === 'hours' ? field('الجرة بتكفّي كم ساعة تشغيل؟', 'gasH', d.gasH, { suf: 'ساعة', hint: 'احسب ساعات الفرن الفعلية من يوم ركّبتها لحد ما خلصت.' })
       : d.gasMode === 'kw' ? field('قدرة الفرن', 'gasKw', d.gasKw, { suf: 'كيلوواط', hint: 'مكتوبة على لوحة الفرن. هاي على أعلى نار، فالرقم تقديري.' })
       : `<div class="two">${field('وزن الجرة قبل', 'gasA', d.gasA, { suf: 'كيلو' })}${field('وزنها بعد', 'gasB', d.gasB, { suf: 'كيلو' })}</div>${field('وكم دقيقة اشتغل الفرن بينهم؟', 'gasM', d.gasM, { suf: 'دقيقة', hint: 'وزن الجرة كاملة بالحديد عادي، المهم الفرق. كل ما طال التشغيل صار الرقم أدق.' })}`;
     const out = () => { const g = RC.gas(d); return g.kgPrice == null ? '<span class="dim">اكتب سعر الجرة ووزن الغاز</span>' : `<div><small>كيلو الغاز</small>${money(g.kgPrice)}</div>` + (g.minute == null ? '<span class="dim">باقي استهلاك الفرن</span>' : `<div><small>الفرن بالساعة</small>${num(trim(g.rate, 3))} كيلو</div><div><small>ساعة الفرن</small>${money(g.minute * 60)}</div>`); };
     sheet({
       title: 'جرة الغاز', dirty: () => JSON.stringify(d) !== was,
       body: `<div class="two">${field('سعر الجرة', 'gasPrice', d.gasPrice, { suf: 'دينار' })}${field('وزن الغاز اللي فيها', 'gasKg', d.gasKg, { suf: 'كيلو', hint: 'الغاز لحاله بدون الحديد.' })}</div>
-        <div class="fld"><span>كيف نعرف كم بيحرق فرنك؟</span>${seg('gasMode', d.gasMode, [['weigh', 'بالوزن (الأدق)'], ['hours', 'كم ساعة بتكفّي'], ['kw', 'قدرة الفرن']])}</div><div data-how>${how()}</div><div class="calcbar" data-out aria-live="polite">${out()}</div>`,
+        <div class="fld"><span>كيف نعرف كم بيحرق فرنك؟</span>${seg('gasMode', d.gasMode, [['est', 'تقدير جاهز'], ['weigh', 'بالوزن (الأدق)'], ['hours', 'كم ساعة بتكفّي'], ['kw', 'قدرة الفرن']])}</div><div data-how>${how()}</div><div class="calcbar" data-out aria-live="polite">${out()}</div>`,
       foot: '<button class="btn main" data-act="save">حفظ</button>',
       onInput(el, s) { if (el.dataset.f) { d[el.dataset.f] = parseNum(el.value); $('[data-out]', s.el).innerHTML = out(); } },
       onAct(a, b, s) {
-        if (a === 'seg') { d.gasMode = b.dataset.v; setSeg(b); $('[data-how]', s.el).innerHTML = how(); $('[data-out]', s.el).innerHTML = out(); }
+        if (a === 'seg' && b.dataset.k === 'gasOven') { d.gasOven = b.dataset.v; setSeg(b); $('[data-out]', s.el).innerHTML = out(); }
+        else if (a === 'seg') { d.gasMode = b.dataset.v; setSeg(b); $('[data-how]', s.el).innerHTML = how(); $('[data-out]', s.el).innerHTML = out(); }
         if (a === 'save') {
           if (d.gasMode === 'weigh' && pos(d.gasA) && d.gasB != null && d.gasB >= d.gasA) return toast('الوزن بعد التشغيل لازم يكون أقل من قبل');
           if (save(() => Store.commit([['settings', d]]))) { s.close(); toast(RC.gas(d).minute == null ? 'انحفظ، بس لسا ناقص عشان ينحسب الغاز' : 'انحفظ. هلأ حط دقايق الفرن بكل وصفة'); if (done) done(); }
@@ -569,7 +591,7 @@
       I('fl', 'طحين خالي غلوتن', 'flour', 9, 5, 'kg'), I('ch', 'جبنة', 'dairy', 4, 300, 'g'), I('po', 'بطاطا', 'veg', 0.6, 1, 'kg', { waste: 15 }), I('sp', 'سبانخ', 'veg', 0.8, 1, 'kg', { waste: 25 }), I('on', 'بصل', 'veg', 0.5, 1, 'kg', { waste: 10 }),
       I('ol', 'زيت زيتون', 'fat', 5, 1, 'l', { gpu: 915 }), I('ye', 'خميرة', 'flour', 1.2, 100, 'g'), I('su', 'سكر', 'sweet', 0.65, 1, 'kg'), I('bx', 'علبة كرتون', 'pack', 5, 50, 'pc'),
       R('do', 'عجينة المعجنات', '🥣', [L('fl', 1000), L('ol', 80, 'ml'), L('ye', 12), L('su', 25)], { kind: 'base', yield: 1650, yunit: 'g' }),
-      R('r1', 'معجنة بطاطا', '🥔', [L('do', 55, 'g', 'r'), L('po', 40), L('on', 8), L('ol', 3)], { price: 0.35 }), R('r2', 'معجنة سبانخ', '🥬', [L('do', 55, 'g', 'r'), L('sp', 45), L('on', 10), L('ol', 4)], { price: 0.35 }), R('r3', 'معجنة جبنة', '🧀', [L('do', 55, 'g', 'r'), L('ch', 20)], { price: 0.6 }),
+      R('r1', 'معجنة بطاطا', '🥔', [L('do', 1, RC.BATCH, 'r'), L('po', 1200), L('on', 240), L('ol', 90)], { yield: 30, price: 0.35 }), R('r2', 'معجنة سبانخ', '🥬', [L('do', 55, 'g', 'r'), L('sp', 45), L('on', 10), L('ol', 4)], { price: 0.35 }), R('r3', 'معجنة جبنة', '🧀', [L('do', 55, 'g', 'r'), L('ch', 20)], { price: 0.6 }),
       ['offers', { id: k('of'), demo: 1, name: 'دزينة مشكّلة', emoji: '🎁', items: [{ id: k('r1'), qty: 4 }, { id: k('r2'), qty: 4 }, { id: k('r3'), qty: 4 }], extras: [L('bx', 1, 'pc')], price: 4.75 }]
     ]);
   }

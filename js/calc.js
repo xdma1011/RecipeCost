@@ -13,6 +13,7 @@
     { id: 'flour', ar: 'طحين ونشويات' }, { id: 'fat', ar: 'زيوت وبهارات' }, { id: 'veg', ar: 'خضار وحشوات' },
     { id: 'pack', ar: 'تغليف' }, { id: 'ops', ar: 'غاز وشغل ومصاريف' }
   ];
+  const BATCH = 'bt', BASE_UNIT = { w: 'g', v: 'ml', c: 'pc' };
   const pos = n => typeof n === 'number' && isFinite(n) && n > 0;
   const nn = n => typeof n === 'number' && isFinite(n) && n >= 0;
 
@@ -56,10 +57,13 @@
   /* الغاز: سعر الكيلو من الجرة × كم كيلو بيحرق الفرن بالساعة.
      weigh = وزن الجرة قبل وبعد تشغيل معروف (الأدق)، hours = كم ساعة بتكفّي الجرة، kw = قدرة الفرن (تقدير: كيلو الغاز فيه 12.8 كيلوواط ساعة) */
   const KWH_PER_KG = 12.8;
+  // est = تقدير جاهز حسب نوع الفرن (كيلو غاز بالساعة، متوسط مع فصل الترموستات). أرقام تقريبية.
+  const OVENS = { home: 0.2, big: 0.3, pro: 0.7 };
   function gas(set) {
     const kgPrice = pos(set.gasPrice) && pos(set.gasKg) ? set.gasPrice / set.gasKg : null;
     let rate = null;
-    if (set.gasMode === 'hours') rate = pos(set.gasH) && pos(set.gasKg) ? set.gasKg / set.gasH : null;
+    if (set.gasMode === 'est') rate = OVENS[set.gasOven] || OVENS.home;
+    else if (set.gasMode === 'hours') rate = pos(set.gasH) && pos(set.gasKg) ? set.gasKg / set.gasH : null;
     else if (set.gasMode === 'kw') rate = pos(set.gasKw) ? set.gasKw / KWH_PER_KG : null;
     else rate = pos(set.gasA) && nn(set.gasB) && set.gasA > set.gasB && pos(set.gasM) ? (set.gasA - set.gasB) / (set.gasM / 60) : null;
     return { kgPrice, rate, minute: kgPrice != null && rate != null ? kgPrice * rate / 60 : null };
@@ -83,7 +87,9 @@
         if (r.issues.length) out.issue = `«${src.name}»: ${r.issues[0]}`;
         if (!pos(src.yield) || !UNITS[src.yunit]) return out;
         per = r.batch / (src.yield * UNITS[src.yunit].f);
-        qty = pos(l.qty) ? toBase({ unit: src.yunit }, l.qty, l.unit) : null;
+        out.full = src.yield * UNITS[src.yunit].f; out.bu = BASE_UNIT[UNITS[src.yunit].dim];
+        // bt = الطبخة كلها: «عجنت العجينة كلها وطلع معي 28 حبة»
+        qty = !pos(l.qty) ? null : l.unit === BATCH ? l.qty * out.full : toBase({ unit: src.yunit }, l.qty, l.unit);
         if (qty != null) for (const k in r.batchGroups) out.groups[k] = r.batchGroups[k] / (src.yield * UNITS[src.yunit].f) * qty;
       } else {
         out.gf = src.gf || '';
@@ -93,7 +99,7 @@
       }
       if (!pos(l.qty)) { out.issue = `كمية «${src.name}» ناقصة`; return out; }
       if (qty == null) { out.issue = `وحدة «${src.name}» ما بتركب مع وحدة الشراء`; return out; }
-      out.cost = per * qty;
+      out.cost = per * qty; out.bq = qty;
       if (!isRec) out.groups[src.cat] = out.cost;
       return out;
     }
@@ -182,7 +188,7 @@
   const num = v => nn(v) ? v : null;
   const arr = (v, f) => Array.isArray(v) ? v.slice(0, 300).map(f).filter(Boolean) : [];
   const unit = (v, d) => Object.prototype.hasOwnProperty.call(UNITS, v) ? v : d;
-  const cLine = l => l && ID.test(l.id) ? { t: l.t === 'r' ? 'r' : 'i', id: l.id, qty: num(l.qty), unit: unit(l.unit, 'g') } : null;
+  const cLine = l => l && ID.test(l.id) ? { t: l.t === 'r' ? 'r' : 'i', id: l.id, qty: num(l.qty), unit: l.t === 'r' && l.unit === BATCH ? BATCH : unit(l.unit, 'g') } : null;
   function cleanRecord(c, x) {
     if (!x || typeof x !== 'object' || !ID.test(x.id)) return null;
     const b = { id: x.id, u: nn(x.u) ? x.u : 0 };
@@ -201,7 +207,7 @@
     const s = db.settings && typeof db.settings === 'object' ? db.settings : {}, out = {};
     COLLS.forEach(c => { const m = new Map(); (Array.isArray(db[c]) ? db[c] : []).forEach(x => { const r = cleanRecord(c, x); if (r) m.set(r.id, r); }); out[c] = [...m.values()]; });
     out.settings = { u: nn(s.u) ? s.u : 0, ...pct(s), step: pos(s.step) ? s.step : 0.05, hour: num(s.hour), ohp: num(s.ohp),
-      gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw'].includes(s.gasMode) ? s.gasMode : 'weigh', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw) };
+      gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw', 'est'].includes(s.gasMode) ? s.gasMode : 'weigh', gasOven: Object.prototype.hasOwnProperty.call(OVENS, s.gasOven) ? s.gasOven : 'home', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw) };
     return out;
   }
   // دمج جهازين: لكل سجل، آخر تعديل بيفوز. والتعادل بينحسم بنفس الطريقة على كل الأجهزة
@@ -213,6 +219,6 @@
   }
   const signature = db => JSON.stringify([db.settings, ...COLLS.map(c => [...db[c]].sort((x, y) => x.id < y.id ? -1 : 1))]);
 
-  const api = { UNITS, CATS, COLLS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, clean, merge, signature };
+  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, clean, merge, signature };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RC = api;
 })(typeof window !== 'undefined' ? window : globalThis);
