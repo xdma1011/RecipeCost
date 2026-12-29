@@ -1,11 +1,12 @@
 /* البيانات على الجهاز + المزامنة. السحابة ما بتشوف إلا نص مشفّر: المفتاح مشتق من رمز المزامنة اللي معك. */
 (function () {
   'use strict';
-  const KEY = 'rc:db:v1', SYNC = 'rc:sync:v1';
+  const KEY = 'rc:db:v1', SYNC = 'rc:sync:v1', ME = 'rc:me:v1';
   const subs = new Set();
   let db = load();
+  const live = d => RC.prune(d, Date.now());
 
-  function load() { try { return RC.clean(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return RC.clean(null); } }
+  function load() { try { return RC.prune(RC.clean(JSON.parse(localStorage.getItem(KEY))), Date.now()); } catch (e) { return RC.clean(null); } }
   const emit = why => subs.forEach(f => f(why));
   function persist(next) {
     localStorage.setItem(KEY, JSON.stringify(next)); // لو الذاكرة مليانة بيرمي خطأ والشاشة بتخبّر
@@ -14,18 +15,69 @@
   const uid = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => (b % 36).toString(36)).join('');
   const stamp = old => Math.max(Date.now(), ((old && old.u) || 0) + 1);
 
-  function commit(changes) { // [[coll, record], ...] مرة وحدة
-    const next = { ...db };
+  /* ───── مين على هالجهاز: رقم عشوائي بيضل بهالمتصفح + الاسم اللي انكتب. مسح بيانات المتصفح = جهاز جديد ───── */
+  const Me = (() => {
+    let m = {};
+    try { m = JSON.parse(localStorage.getItem(ME)) || {}; } catch (e) { /* جديد */ }
+    const ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', ua = navigator.userAgent;
+    const os = /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'كمبيوتر';
+    const br = /Edg\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
+    if (!/^[A-Z0-9]{6}$/.test(m.dev || '')) m = { name: '', dev: [...crypto.getRandomValues(new Uint8Array(6))].map(b => ABC[b % 32]).join('') };
+    const keep = () => { try { localStorage.setItem(ME, JSON.stringify(m)); } catch (e) { /* بنحاول المرة الجاي */ } };
+    keep();
+    return {
+      get name() { return m.name || ''; }, get dev() { return m.dev; }, ua: [os, br].filter(Boolean).join(' '),
+      rename(n) { const was = m.name; m.name = String(n).trim().slice(0, 40); keep(); if (was !== m.name) commit([], was ? `غيّر اسم هالجهاز من «${was}» لـ «${m.name}»` : `عرّف هالجهاز باسم «${m.name}»`); }
+    };
+  })();
+
+  /* ───── السجل: كل كتابة بتنكتب لحالها هون، من مكان واحد، فما في شاشة بتنسى ───── */
+  const KIND = { ings: 'المكوّن', recs: 'الصنف', offers: 'العرض' };
+  const n3 = v => String(+(v || 0).toFixed(3)), dm = at => at.slice(8) + '/' + at.slice(5, 7);
+  const facts = d => `بيع ${n3(d.sales)}، تكلفة ${n3(d.cost)}${d.other ? `، مصاريف ${n3(d.other)}` : ''}`;
+  const bare = ({ u, by, ...r }) => JSON.stringify(r);
+  function describe(c, old, rec) {
+    if (c === 'log') return '';
+    if (c === 'settings') {
+      if (rec.pa === old.pa && rec.pb === old.pb && rec.pbp === old.pbp) return bare(rec) === bare(old) ? '' : 'عدّل الإعدادات';
+      return `عدّل الشركاء: ${rec.pa} ${n3(100 - rec.pbp)}%، ${rec.pb} ${n3(rec.pbp)}%${old.pbp !== rec.pbp ? ` (كانت ${n3(100 - old.pbp)}% و${n3(old.pbp)}%)` : ''}`;
+    }
+    if (c === 'tals') return rec.d ? 'لغى الحسبة الجديدة ورجع للي قبلها' : 'سكّر الحسبة وبدأ حسبة جديدة';
+    if (c === 'pays') {
+      const t = p => `${(p.who === 'a' ? db.settings.pa : db.settings.pb) || 'الشريك'} ${n3(p.amt)} (${dm(p.at)})`;
+      if (rec.d) return old && !old.d ? `حذف دفعة ${t(old)}` : '';
+      return !old || old.d ? `سجّل دفعة ${t(rec)}` : bare(old) === bare(rec) ? '' : `عدّل دفعة: كانت ${t(old)}، صارت ${t(rec)}`;
+    }
+    if (c === 'days') {
+      if (rec.d) return old && !old.d ? `حذف تسجيل ${dm(old.at)} (${facts(old)})` : '';
+      if (!old || old.d) return `سجّل يوم ${dm(rec.at)}: ${facts(rec)}`;
+      const ch = [['sales', 'البيع'], ['cost', 'التكلفة'], ['other', 'المصاريف']].filter(([k]) => (old[k] || 0) !== (rec[k] || 0)).map(([k, t]) => `${t} من ${n3(old[k])} لـ ${n3(rec[k])}`);
+      if (old.at !== rec.at) ch.push(`التاريخ من ${dm(old.at)} لـ ${dm(rec.at)}`);
+      if (!ch.length && bare(old) !== bare(rec)) ch.push('الأصناف أو الملاحظة');
+      return ch.length ? `عدّل تسجيل ${dm(old.at)}: ${ch.join('، ')}` : '';
+    }
+    if (rec.d) return old && !old.d ? `حذف ${KIND[c]} «${old.name}»` : '';
+    if (!old || old.d) return `ضاف ${KIND[c]} «${rec.name}»`;
+    if (bare(old) === bare(rec)) return '';
+    return `عدّل ${KIND[c]} «${rec.name}»${(old.price || 0) !== (rec.price || 0) ? `: السعر من ${n3(old.price)} لـ ${n3(rec.price)}` : ''}`;
+  }
+
+  function commit(changes, note) { // [[coll, record], ...] مرة وحدة. note = سطر واحد بالسجل بدل سطر لكل سجل
+    const next = { ...db }, said = [];
     changes.forEach(([c, r]) => {
-      if (c === 'settings') { next.settings = { ...db.settings, ...r, u: stamp(db.settings) }; return; }
+      if (c === 'settings') { next.settings = { ...db.settings, ...r, u: stamp(db.settings) }; said.push(describe(c, db.settings, next.settings)); return; }
       const old = next[c].find(x => x.id === r.id), rec = { ...r, u: stamp(old) };
+      if ((c === 'days' || c === 'pays') && !r.d && !note) { rec.by = Me.name; rec.cb = old && !old.d ? old.cb : Me.name; rec.c = old && !old.d ? old.c : rec.u; }
+      said.push(describe(c, old, rec));
       next[c] = old ? next[c].map(x => x.id === r.id ? rec : x) : [...next[c], rec];
     });
-    persist(RC.clean(next));
+    const now = stamp(), lines = note ? [note] : said.filter(Boolean);
+    next.log = [...next.log, ...lines.map((tx, i) => ({ id: uid(), u: now + i, by: Me.name, dev: Me.dev, ua: Me.ua, tx }))];
+    persist(live(RC.clean(next)));
     emit('local'); later();
   }
   const Store = {
-    get db() { return db; }, uid, commit,
+    get db() { return db; }, uid, commit, Me,
     on: f => subs.add(f),
     put: (c, r) => commit([[c, r]]),
     del: (c, id) => commit([[c, { id, d: 1 }]]),
@@ -34,8 +86,9 @@
       if (!j || j.app !== 'recipe-cost' || !j.db) throw new Error('bad file');
       const inc = RC.clean(j.db), ch = [['settings', inc.settings]];
       RC.COLLS.forEach(c => inc[c].forEach(r => { if (!r.d) ch.push([c, r]); }));
-      commit(ch);
-      return ch.length - 1;
+      const n = ch.filter(([c]) => c !== 'settings' && c !== 'log').length;
+      commit(ch, `رجّع نسخة احتياطية (${n} سجل)`);
+      return n;
     },
     exportFile: () => JSON.stringify({ app: 'recipe-cost', at: new Date().toISOString(), db }, null, 1)
   };
@@ -77,7 +130,7 @@
       const row = await read(k), remote = row ? await unseal(k, row.payload) : null;
       if (keys !== k) return; // انطفت المزامنة بالنص
       if (remote) {
-        const m = RC.merge(db, remote);
+        const m = live(RC.merge(db, remote));
         if (RC.signature(m) !== RC.signature(db)) { persist(m); emit('remote'); }
         if (RC.signature(m) === RC.signature(remote)) return;
       }

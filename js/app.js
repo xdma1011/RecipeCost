@@ -1,6 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
+  const UPDATED = '2026-12-29 23:17'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -119,7 +120,34 @@
     if (t.showPopover) t.showPopover();
     clearTimeout(tTimer); tTimer = setTimeout(() => { if (t.hidePopover && t.matches(':popover-open')) t.hidePopover(); }, 3600);
   }
-  function save(fn) { try { fn(); return true; } catch (e) { console.error(e); toast('ما انحفظ: ذاكرة المتصفح مليانة أو مسكّرة'); return false; } }
+  /* ───── مين عم يكتب؟ أول حفظ على الجهاز بيسأل عن الاسم، وبعدها بيكمّل الحفظ لحاله ───── */
+  const Me = Store.Me;
+  let lastBtn = null;
+  document.addEventListener('click', e => { lastBtn = e.target.closest('[data-act]') || lastBtn; }, true);
+  // كل اللي انكتب اسمهم قبل، من أي جهاز. نفس الشخص من كم متصفح = نفس الاسم، وكل متصفح إله رقمه
+  const people = () => { const m = new Map(); [S().pa, S().pb, Me.name, ...[...calc.live('log')].sort((a, b) => b.u - a.u).map(l => l.by), ...calc.live('days').map(d => d.cb), ...calc.live('pays').map(d => d.cb)].forEach(n => { if (n && !m.has(norm(n))) m.set(norm(n), n); }); return [...m.values()].slice(0, 12); };
+  function meSheet(after) {
+    const known = people();
+    let fresh = !known.length;
+    const done = (n, s) => { Me.rename(n); s.close(); toast(`أهلين ${esc(n)}`); if (after) after(); };
+    sheet({
+      title: 'مين إنت؟', cls: 'small',
+      render: () => fresh ? `<label class="fld"><span>اكتب اسمك</span><span class="box"><input data-me maxlength="40" autocomplete="off" enterkeyhint="done"></span><small>بينكتب جنب كل إشي بتسجّله، عشان تعرفوا مين كتب شو.</small></label><button class="btn main wide" data-act="ok">حفظ</button>${known.length ? '<button class="btn wide" data-act="back">رجوع للأسماء</button>' : Sync.on ? '' : '<button class="btn wide" data-act="code">مسجّل من جهاز ثاني؟ ادخل برمز المزامنة</button>'}`
+        : `<p class="note">اختار اسمك، حتى لو سجّلت قبل من تلفون أو متصفح ثاني.</p><div class="people">${known.map(n => `<button type="button" data-act="name" data-v="${esc(n)}" ${n === Me.name ? 'aria-current="true"' : ''}><i>${esc([...n][0])}</i><b>${esc(n)}</b>${n === Me.name ? ic('check') : ic('go')}</button>`).join('')}</div><button class="btn add" data-act="new">${ic('plus')}أنا شخص جديد</button>`,
+      onAct(a, b, s) {
+        if (a === 'name') done(b.dataset.v, s);
+        if (a === 'new' || a === 'back') { fresh = a === 'new'; s.draw(); if (fresh) $('[data-me]', s.el).focus(); }
+        if (a === 'code') { s.close(); joinSheet(); }
+        if (a === 'ok') {
+          const n = $('[data-me]', s.el).value.trim(), same = known.find(k => norm(k) === norm(n));
+          if (!n) return toast('اكتب الاسم');
+          if (same) { toast(`«${esc(same)}» موجود. إذا هو إنت، اختاره من الأسماء. وإذا شخص ثاني، ميّز الاسم`); return; }
+          done(n, s);
+        }
+      }
+    });
+  }
+  function save(fn) { if (!Me.name) { const b = lastBtn; meSheet(() => { if (b && b.isConnected) b.click(); }); return false; } try { fn(); return true; } catch (e) { console.error(e); toast('ما انحفظ: ذاكرة المتصفح مليانة أو مسكّرة'); return false; } }
 
   /* ───── الحقول ───── */
   function tidy(el) { // أرقام عربية وفواصل ← أرقام واضحة وقت الكتابة
@@ -202,32 +230,106 @@
   const pad = n => String(n).padStart(2, '0'), today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
   const WEEK = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-  const monthAr = m => `${MONTHS[+m.slice(5) - 1]} ${num(m.slice(0, 4))}`;
   const dayAr = d => { const [y, m, n] = d.split('-').map(Number); return `${WEEK[new Date(y, m - 1, n).getDay()]} ${num(n)} ${MONTHS[m - 1]}`; };
-  let mo = today().slice(0, 7);
-  const moveMonth = by => { const [y, m] = mo.split('-').map(Number), d = new Date(y, m - 1 + by, 1); mo = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
-  const partners = () => { const s = S(); return [{ name: s.pa || 'الشريك الأول', pct: 100 - s.pbp, k: 'a' }, { name: s.pb || 'الشريك الثاني', pct: s.pbp, k: 'b' }]; };
+  const stampAr = u => { const d = new Date(u); return `${num(d.getDate() + '/' + (d.getMonth() + 1))} ${num(d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}`; };
+  const dateOf = u => { const d = new Date(u); return num(`${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`); };
+  let back = 0; // كم حسبة لورا. 0 = الحالية
+  const partners = (s = S()) => [{ name: s.pa || 'الشريك الأول', pct: 100 - s.pbp, k: 'a' }, { name: s.pb || 'الشريك الثاني', pct: s.pbp, k: 'b' }];
   const netTxt = n => n < 0 ? `<span class="red">${money(-n)} خسارة</span>` : `<span class="prof">${money(n)}</span>`;
-  const shares = net => { const sh = RC.split(net, S().pbp); return partners().map(p => ({ ...p, v: sh[p.k] })); };
+  const shares = (net, set = S()) => { const sh = RC.split(net, set.pbp); return partners(set).map(p => ({ ...p, v: sh[p.k] })); };
+  // الحسبات اللي فيها كتابات + الحالية، من الأحدث للأقدم
+  function book() {
+    const all = RC.tallies(Store.db), m = new Map(all.map(t => [t.id, { days: [], pays: [] }]));
+    ['days', 'pays'].forEach(c => calc.live(c).forEach(d => { const id = RC.tallyOf(Store.db, d, all); if (id) m.get(id)[c].push(d); }));
+    return all.map((t, i) => ({ ...t, last: i === all.length - 1, ...m.get(t.id) })).filter(t => t.last || t.days.length || t.pays.length).reverse()
+      .map(t => { const set = t.last ? S() : t.by; return { ...t, set, sum: RC.sumDays(t.days), bal: RC.balances(t, t.days, t.pays, set.pbp) }; });
+  }
+  const who = d => `<small class="who">${esc(d.cb || 'بدون اسم')} · ${stampAr(d.c)}${d.u > d.c + 1000 ? ` · عدّلها ${esc(d.by || 'بدون اسم')} ${stampAr(d.u)}` : ''}</small>`;
+  const newest = (x, y) => x.at < y.at ? 1 : x.at > y.at ? -1 : y.c - x.c;
+  function partnerCard(p, b, last) {
+    const due = b.share + b.carry, w = due > 0 ? Math.min(100, b.taken / due * 100) : 0;
+    return `<section class="card part"><div class="pt"><span><b>${esc(p.name)}</b><small>${pc(p.pct)} من الربح</small></span><span class="left"><small>${b.left < 0 ? 'أخد زيادة' : 'الباقي'}</small><strong class="${b.left < 0 ? 'red' : ''}">${money(Math.abs(b.left))}</strong></span></div>
+      <div class="bar" role="img" aria-label="انأخد ${trim(w, 0)}%"><i style="width:${w.toFixed(1)}%"></i></div>
+      <div class="pt sub"><span>الحصة ${money(b.share)}${b.carry ? `<br>من الحسبة اللي قبل ${money(b.carry)}` : ''}</span><span>انأخد ${money(b.taken)}</span></div>
+      ${last ? `<button class="btn wide" data-act="new-pay" data-id="${p.k}">${ic('plus')}سجّل دفعة لـ${esc(p.name)}</button>` : ''}</section>`;
+  }
   function vDays() {
-    const list = calc.live('days').filter(d => d.at.startsWith(mo)).sort((x, y) => x.at < y.at ? 1 : x.at > y.at ? -1 : y.u - x.u), t = RC.sumDays(list), named = S().pa && S().pb;
-    const byDay = [...new Set(list.map(d => d.at))];
-    return `<div class="ph"><h1>الأرباح</h1><button class="btn main" data-act="new-day">${ic('plus')}سجّل يوم</button></div>
-      <div class="mon"><button class="ib" data-act="mon" data-v="-1" aria-label="الشهر اللي قبل">${ic('go')}</button><b>${monthAr(mo)}</b><button class="ib" data-act="mon" data-v="1" aria-label="الشهر اللي بعد" ${mo >= today().slice(0, 7) ? 'disabled' : ''}>${ic('go')}</button></div>
-      ${named ? '' : `<button class="card gascta" data-act="partners"><span class="blob">${ic('edit')}</span><span><b>اكتب أسماء الشركاء</b><small>النسبة هلأ ${pc(100 - S().pbp)} و${pc(S().pbp)}، وبتقدر تغيّرها.</small></span>${ic('go')}</button>`}
-      ${!list.length ? none('ما في تسجيل بهالشهر', 'آخر كل يوم اكتب كم بعت وكم كلّفك، والباقي بينحسب لحاله.') : `<section class="card pl"><table class="bd"><tbody>
-        <tr><td>المبيعات</td><td>${money(t.sales)}</td></tr><tr><td><b>التكلفة</b><small>لحالها، قبل التقسيم</small></td><td><b>${money(t.cost)}</b></td></tr>${t.other ? `<tr><td>مصاريف ثانية</td><td>${money(t.other)}</td></tr>` : ''}</tbody></table>
-        <div class="net"><small>صافي الربح</small><strong>${netTxt(t.net)}</strong></div></section>
-      ${t.net > 0 ? `<section class="stats">${shares(t.net).map(p => `<div class="card"><small>${esc(p.name)} · ${pc(p.pct)}</small><strong>${money(p.v)}</strong></div>`).join('')}</section>` : `<div class="issue">${ic('warn')}<div><b>ما في ربح ينقسم</b><span>المصروف بهالشهر أكثر من المبيعات أو قدّها.</span></div></div>`}
-      ${byDay.map(a => { const l = list.filter(d => d.at === a), s = RC.sumDays(l); return `<h2 class="sec daysec"><span>${dayAr(a)}</span>${l.length > 1 ? `<span class="per">${netTxt(s.net)}</span>` : ''}</h2><div class="card list dayl">${l.map(d => { const x = RC.sumDays([d]); return `<button data-act="edit-day" data-id="${d.id}"><span class="grow"><b>بعت ${money(x.sales)}</b><small>كلّف ${money(x.cost + x.other)}${d.note ? ` · ${esc(d.note)}` : ''}</small></span><span class="per">${netTxt(x.net)}</span></button>`; }).join('')}</div>`; }).join('')}`}
-      ${named ? `<button class="btn wide" data-act="partners">${ic('edit')}الأسماء والنسب</button>` : ''}`;
+    const bk = book(); back = Math.max(0, Math.min(back, bk.length - 1));
+    const T = bk[back], t = T.sum, list = [...T.days].sort(newest), pays = [...T.pays].sort(newest), named = S().pa && S().pb, ps = partners(T.set), nm = Object.fromEntries(ps.map(p => [p.k, p.name]));
+    const byDay = [...new Set(list.map(d => d.at))], from = byDay.length ? dateOf(new Date(byDay.at(-1) + 'T12:00').getTime()) : '', empty = !list.length && !pays.length;
+    const did = T.last && list.some(d => d.at === today());
+    return `<div class="ph"><h1>الأرباح</h1><button class="btn" data-act="log">${ic('find')}السجل</button></div>
+      ${bk.length > 1 ? `<div class="mon"><button class="ib" data-act="tally" data-v="1" aria-label="الحسبة اللي قبل" ${back >= bk.length - 1 ? 'disabled' : ''}>${ic('go')}</button><b>${T.last ? 'الحسبة الحالية' : 'حسبة مسكّرة'}<small>${T.last ? (from ? `من ${from}` : 'بلّشت من صفر') : `${from ? `من ${from} ` : ''}لـ ${dateOf(T.end)}`}</small></b><button class="ib" data-act="tally" data-v="-1" aria-label="الحسبة اللي بعد" ${back ? '' : 'disabled'}>${ic('go')}</button></div>` : ''}
+      <section class="hero pnl"><small>صافي الربح${t.net < 0 ? ' (خسارة)' : ''}</small><div class="hero-out">${t.net < 0 ? '−' : ''}${money(Math.abs(t.net))}</div>
+        <div class="trio"><span><small>المبيعات</small>${num(fix(t.sales))}</span><span><small>التكلفة</small>${num(fix(t.cost))}</span><span><small>مصاريف</small>${num(fix(t.other))}</span></div>
+        ${T.last ? `<button class="btn on-hero wide" data-act="new-day">${ic('plus')}${did ? 'سجّل كمان لليوم' : 'سجّل بيع اليوم'}</button>` : ''}</section>
+      ${!named ? `<button class="card gascta" data-act="partners"><span class="blob">${ic('edit')}</span><span><b>مين الشركاء؟</b><small>اكتب الاسمين مرة وحدة. النسبة هلأ ${pc(100 - S().pbp)} و${pc(S().pbp)}.</small></span>${ic('go')}</button>` : empty && !T.bal.a.carry && !T.bal.b.carry ? '' : ps.map(p => partnerCard(p, T.bal[p.k], T.last)).join('')}
+      ${list.length && t.net <= 0 ? `<div class="issue">${ic('warn')}<div><b>ما في ربح ينقسم</b><span>المصروف بهالحسبة أكثر من المبيعات أو قدّها.</span></div></div>` : ''}
+      ${pays.length ? `<h2 class="sec">الدفعات</h2><div class="card list dayl">${pays.map(p => `<button data-act="edit-pay" data-id="${p.id}"><span class="grow"><b>${esc(nm[p.who])}</b><small>${dayAr(p.at)}${p.note ? ` · ${esc(p.note)}` : ''}</small>${who(p)}</span><span class="per">${money(p.amt)}</span></button>`).join('')}</div>` : ''}
+      ${byDay.map(a => { const l = list.filter(d => d.at === a), s = RC.sumDays(l); return `<h2 class="sec daysec"><span>${a === today() ? 'اليوم' : dayAr(a)}</span>${l.length > 1 ? `<span class="per">${netTxt(s.net)}</span>` : ''}</h2><div class="card list dayl">${l.map(d => { const x = RC.sumDays([d]); return `<button data-act="edit-day" data-id="${d.id}"><span class="grow"><b>بيع ${money(x.sales)}</b><small>تكلفة ${money(x.cost)}${x.other ? ` · مصاريف ${money(x.other)}` : ''}${d.note ? ` · ${esc(d.note)}` : ''}</small>${who(d)}</span><span class="per">${netTxt(x.net)}</span></button>`; }).join('')}</div>`; }).join('')}
+      ${T.last ? `<div class="row daybtns">${named ? `<button class="btn" data-act="partners">${ic('edit')}الأسماء والنسب</button>` : ''}${empty ? (bk.length > 1 || T.id !== RC.FIRST ? '<button class="btn" data-act="undo-tally">ارجع للحسبة اللي قبل</button>' : '') : `<button class="btn" data-act="new-tally">${ic('plus')}ابدأ حسبة جديدة</button>`}</div>` : ''}
+      ${empty ? '' : '<p class="note">الحسبة المسكّرة وسجل الكتابات بينمسحوا لحالهم بعد 6 شهور.</p>'}${updated()}`;
+  }
+  async function newTally() {
+    const T = book()[0], s = S(), left = partners().map(p => [p.name, T.bal[p.k].left]).filter(x => x[1]).map(([n, v]) => v > 0 ? `باقي لـ${n} ${fix(v)}` : `${n} ماخد زيادة ${fix(-v)}`).join('، ');
+    if (!T.days.length && !T.pays.length) return;
+    if (!await confirmBox('تبدأ حسبة جديدة؟', `صافي هالحسبة ${fix(T.sum.net)} د.أ. رح تتسكّر وتصير للقراءة بس، والمبيعات بتبلّش من صفر. ${left ? `${left}، وبينتقل للحسبة الجديدة عشان ما يضيع.` : 'كل الحصص مدفوعة.'}`, 'سكّرها وابدأ')) return;
+    if (save(() => Store.commit([['tals', { id: Store.uid(), s: Date.now(), pa: s.pa, pb: s.pb, pbp: s.pbp, ra: T.bal.a.left, rb: T.bal.b.left }]]))) { back = 0; draw(); scrollTo(0, 0); toast('بلّشت حسبة جديدة'); }
+  }
+  const dateFld = at => { const y = new Date(); y.setDate(y.getDate() - 1); const yd = `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}`, k = at === today() ? 't' : at === yd ? 'y' : 'o'; return `<div data-date data-yd="${yd}">${seg('date', k, [['t', 'اليوم'], ['y', 'مبارح'], ['o', 'يوم ثاني']])}<span class="box" ${k === 'o' ? '' : 'hidden'}><input type="date" data-at value="${at}" max="${today()}" aria-label="التاريخ"></span></div>`; };
+  function dateAct(b, d) { // كبسات «اليوم / مبارح / يوم ثاني»
+    const w = b.closest('[data-date]'), i = $('[data-at]', w); setSeg(b);
+    $('.box', w).hidden = b.dataset.v !== 'o';
+    if (b.dataset.v === 'o') { i.focus(); if (i.showPicker) try { i.showPicker(); } catch (e) { /* بيفتحها بإيده */ } } else { d.at = b.dataset.v === 't' ? today() : w.dataset.yd; i.value = d.at; }
+  }
+  function editPay(id, k) {
+    const old = id && calc.live('pays').find(p => p.id === id), d = { ...(old || { id: Store.uid(), at: today(), pid: RC.tallies(Store.db).at(-1).id, who: k || 'b', amt: null, note: '' }) }, was = JSON.stringify(d);
+    const p = () => partners().find(x => x.k === d.who), left = () => +(book()[0].bal[d.who].left + (old && old.who === d.who ? old.amt : 0)).toFixed(3);
+    const foot = () => { const v = left() - (d.amt || 0); return `<div class="live"><small>${v < -0.0004 ? 'ماخد زيادة' : 'بيضل'}</small><strong class="${v < -0.0004 ? 'red' : ''}">${money(Math.abs(v))}</strong></div>`; };
+    const refresh = s => { $('[data-foot]', s.el).innerHTML = foot(); $('[data-all]', s.el).innerHTML = left() > 0 ? `<button type="button" class="btn sm" data-act="all">كل الباقي ${money(left())}</button>` : '<span class="note">ما في باقي هلأ. لو سجّلت، بينكتب زيادة وبينخصم من الجاي.</span>'; };
+    refresh(sheet({
+      title: old ? 'تعديل دفعة' : `دفعة لـ${esc(p().name)}`, cls: 'small', dirty: () => JSON.stringify(d) !== was,
+      body: `${old ? seg('who', d.who, partners().map(x => [x.k, esc(x.name)])) : ''}<div class="bigf">${field('كم انأخد؟', 'amt', d.amt, { suf: 'دينار' })}</div><div data-all></div>${dateFld(d.at)}
+        <label class="fld"><span>ملاحظة (اختياري)</span><span class="box"><input data-note maxlength="200" value="${esc(d.note)}" autocomplete="off"></span></label>`,
+      foot: `<div data-foot></div>${old ? `<button class="btn ghost" data-act="del" aria-label="حذف">${ic('trash')}</button>` : ''}<button class="btn main" data-act="save">حفظ</button>`,
+      onInput(el, s) { if (el.matches('[data-at]')) d.at = el.value; else if (el.matches('[data-note]')) d.note = el.value; else { d.amt = parseNum(el.value); refresh(s); } },
+      async onAct(a, b, s) {
+        if (a === 'seg' && b.dataset.k === 'date') dateAct(b, d);
+        if (a === 'seg' && b.dataset.k === 'who') { d.who = b.dataset.v; setSeg(b); refresh(s); }
+        if (a === 'all') { d.amt = left(); $('[data-f=amt]', s.el).value = trim(d.amt, 3); refresh(s); }
+        if (a === 'del' && await confirmBox('حذف هالدفعة؟', 'الباقي بيرجع يزيد، والحذف بينكتب بالسجل.', 'احذف', true)) { if (save(() => Store.del('pays', d.id))) { s.close(); toast('انحذفت'); } }
+        if (a === 'save') {
+          if (!pos(d.amt)) return toast('اكتب المبلغ');
+          if (!RC.DATE.test(d.at) || d.at > today()) return toast('اختار تاريخ صح');
+          d.amt = +d.amt.toFixed(3); d.note = d.note.trim();
+          if (save(() => Store.put('pays', d))) { s.close(); toast(`انحفظت دفعة ${esc(p().name)}`); }
+        }
+      }
+    }));
+    if (!old) $('dialog[open]:last-of-type [data-f=amt]').focus();
+  }
+  async function undoTally() {
+    const all = RC.tallies(Store.db), cur = all.at(-1);
+    if (cur.id === RC.FIRST || book()[0].days.length || book()[0].pays.length) return;
+    if (await confirmBox('ترجع للحسبة اللي قبل؟', 'الحسبة الجديدة فاضية، فبتنلغى وبتنفتح اللي قبلها للتسجيل.', 'ارجع') && save(() => Store.del('tals', cur.id))) { back = 0; draw(); toast('انفتحت الحسبة اللي قبل'); }
+  }
+  function logSheet() {
+    let n = 60;
+    sheet({
+      title: 'سجل الكتابات', cls: 'tall',
+      render() {
+        const l = calc.live('log').sort((a, b) => b.u - a.u), day = u => new Date(u).toDateString();
+        return (l.slice(0, n).map((x, i, a) => `${!i || day(a[i - 1].u) !== day(x.u) ? `<h3>${dateOf(x.u)}</h3>` : ''}<div class="logr"><div><b>${esc(x.by || 'بدون اسم')}</b><small>${num(new Date(x.u).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</small></div><p>${esc(x.tx)}</p><small>${esc(x.ua)} · جهاز <bdi dir="ltr">${esc(x.dev)}</bdi></small></div>`).join('') || '<p class="note">ما في كتابات لسا.</p>') + (l.length > n ? '<button class="btn wide" data-act="more">أقدم</button>' : '');
+      },
+      onAct(a, b, s) { if (a === 'more') { n += 100; s.draw(); } }
+    });
   }
   function partnersSheet() {
     const s0 = S();
     sheet({
       title: 'الشركاء', cls: 'small',
       body: `<label class="fld"><span>الشريك الأول</span><span class="box"><input data-n="pa" maxlength="40" value="${esc(s0.pa)}" autocomplete="off"></span><small>بياخد الباقي: <b data-rest>${pc(100 - s0.pbp)}</b></small></label>
-        <label class="fld"><span>الشريك الثاني</span><span class="box"><input data-n="pb" maxlength="40" value="${esc(s0.pb)}" autocomplete="off"></span></label>${field('حصة الشريك الثاني من صافي الربح', 'pbp', s0.pbp, { suf: '%', hint: 'تغيير النسبة بيعيد حساب كل الشهور، حتى القديمة.' })}`,
+        <label class="fld"><span>الشريك الثاني</span><span class="box"><input data-n="pb" maxlength="40" value="${esc(s0.pb)}" autocomplete="off"></span></label>${field('حصة الشريك الثاني من صافي الربح', 'pbp', s0.pbp, { suf: '%', hint: 'بتنطبق على الحسبة الحالية كلها. الحسبات المسكّرة ما بتتغيّر.' })}`,
       foot: '<button class="btn main" data-act="save">حفظ</button>',
       onInput(el, s) { if (el.dataset.f === 'pbp') { const v = parseNum(el.value); $('[data-rest]', s.el).innerHTML = v == null || v > 100 ? '—' : pc(100 - v); } },
       onAct(a, b, s) {
@@ -253,7 +355,7 @@
     });
   }
   function editDay(id) {
-    const old = id && calc.live('days').find(d => d.id === id), d = structuredClone(old || { id: Store.uid(), at: mo === today().slice(0, 7) ? today() : mo + '-01', sales: null, cost: null, other: null, note: '', items: [] }), was = JSON.stringify(d);
+    const old = id && calc.live('days').find(d => d.id === id), d = structuredClone(old || { id: Store.uid(), at: today(), pid: RC.tallies(Store.db).at(-1).id, sales: null, cost: null, other: null, note: '', items: [] }), was = JSON.stringify(d);
     // الرقم بيتعبّى من الأصناف لحد ما تكتبه بإيدك، وبعدها رقمك هو اللي بيمشي
     const auto0 = RC.soldTotals(d.items), mine = { sales: d.sales != null && d.sales !== auto0.sales, cost: d.cost != null && d.cost !== auto0.cost };
     const items = () => d.items.map((it, i) => `<div class="line it" data-i="${i}"><b class="grow"><span class="em">${esc(it.emoji)}</span>${esc(it.name)}</b><span class="lc">${pos(it.price) ? money(it.price) : '<em class="amber">بدون سعر</em>'}</span><span class="step"><button type="button" class="ib" data-act="dec" data-i="${i}" aria-label="نقّص">−</button>${nInput(`items.${i}.qty`, it.qty, 'aria-label="العدد"')}<button type="button" class="ib" data-act="inc" data-i="${i}" aria-label="زيد">+</button></span><button type="button" class="ib" data-act="rm" data-i="${i}" aria-label="شيل">${ic('trash')}</button></div>`).join('');
@@ -266,12 +368,12 @@
     };
     const redraw = s => { $('[data-items]', s.el).innerHTML = items(); refresh(s); };
     refresh(sheet({
-      title: old ? 'تعديل التسجيل' : 'سجّل يوم', cls: 'tall', dirty: () => JSON.stringify(d) !== was,
-      body: `<label class="fld"><span>التاريخ</span><span class="box"><input type="date" data-at value="${d.at}" max="${today()}"></span></label>
-        <h3>شو انباع؟ (اختياري)</h3><p class="note">اختار الأصناف وعددها، والمبيعات والتكلفة بيتعبّوا لحالهم.</p><div data-items>${items()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف صنف أو عرض</button><div data-warn></div>
-        <div class="two dayf">${field('المبيعات', 'sales', d.sales, { suf: 'دينار', hint: 'كل اللي قبضته.' })}${field('التكلفة', 'cost', d.cost, { suf: 'دينار', hint: 'كلفة اللي انباع، مش كل اللي اشتريته للمخزن.' })}</div>
-        ${field('مصاريف ثانية (اختياري)', 'other', d.other, { suf: 'دينار', hint: 'توصيل أو إعلان مثلاً. بتنخصم قبل التقسيم.' })}
-        <label class="fld"><span>ملاحظة (اختياري)</span><span class="box"><input data-note maxlength="200" value="${esc(d.note)}" autocomplete="off"></span></label>`,
+      title: old ? 'تعديل التسجيل' : 'كم بعت؟', cls: 'tall', dirty: () => JSON.stringify(d) !== was,
+      body: `${dateFld(d.at)}<div class="two dayf bigf">${field('المبيعات', 'sales', d.sales, { ph: '0' })}${field('التكلفة', 'cost', d.cost, { ph: '0' })}</div>
+        <button type="button" class="btn add" data-act="add">${ic('plus')}احسبها من الأصناف اللي انباعت</button><div data-items>${items()}</div><div data-warn></div>
+        <details class="more" ${d.other || d.note ? 'open' : ''}><summary>مصاريف ثانية أو ملاحظة</summary>${field('مصاريف ثانية', 'other', d.other, { suf: 'دينار', hint: 'توصيل أو إعلان مثلاً. بتنخصم قبل التقسيم.' })}
+        <label class="fld"><span>ملاحظة</span><span class="box"><input data-note maxlength="200" value="${esc(d.note)}" autocomplete="off"></span></label></details>
+        <p class="note">التكلفة = كلفة اللي انباع، مش كل اللي اشتريته للمخزن.</p>`,
       foot: `<div data-foot></div>${old ? `<button class="btn ghost" data-act="del" aria-label="حذف">${ic('trash')}</button>` : ''}<button class="btn main" data-act="save">حفظ</button>`,
       onInput(el, s) {
         if (el.matches('[data-at]')) { d.at = el.value; return; }
@@ -283,6 +385,7 @@
       },
       async onAct(a, b, s) {
         const i = +b.dataset.i;
+        if (a === 'seg') dateAct(b, d);
         if (a === 'inc' || a === 'dec') { const it = d.items[i]; it.qty = Math.max(1, (it.qty || 0) + (a === 'inc' ? 1 : -1)); $('input', b.parentNode).value = it.qty; refresh(s); }
         if (a === 'rm') { d.items.splice(i, 1); if (!d.items.length) ['sales', 'cost'].forEach(k => { if (!mine[k]) { d[k] = null; $(`[data-f=${k}]`, s.el).value = ''; } }); redraw(s); }
         if (a === 'add') {
@@ -294,7 +397,7 @@
             redraw(s);
           });
         }
-        if (a === 'del' && await confirmBox('حذف هالتسجيل؟', 'رح ينحذف من كل أجهزتك، والشهر بينحسب من جديد.', 'احذف', true)) { if (save(() => Store.del('days', d.id))) { s.close(); toast('انحذف'); } }
+        if (a === 'del' && await confirmBox('حذف هالتسجيل؟', 'رح ينحذف من كل أجهزتك، والحسبة بتنحسب من جديد. الحذف بينكتب بالسجل.', 'احذف', true)) { if (save(() => Store.del('days', d.id))) { s.close(); toast('انحذف'); } }
         if (a === 'save') {
           if (!RC.DATE.test(d.at)) return toast('اختار التاريخ');
           if (d.at > today()) return toast('التاريخ لسا ما إجا');
@@ -303,12 +406,13 @@
           if (d.cost == null) return toast('اكتب التكلفة. لو ما في، اكتب 0');
           d.note = d.note.trim();
           if (!save(() => Store.put('days', d))) return;
-          mo = d.at.slice(0, 7); s.close(); draw(); toast('انحفظ');
+          back = 0; s.close(); draw(); toast('انحفظ');
         }
       }
     }));
   }
 
+  const updated = () => { const [d, h] = UPDATED.split(' '), [y, m, n] = d.split('-').map(Number); return `<p class="note upd">آخر تحديث للبرنامج: ${num(`${n}/${m}/${y}`)} الساعة ${num(h)}</p>`; };
   const VIEWS = {
     home: { t: 'الرئيسية', i: 'home', v: vHome, after: quickOut },
     ings: { t: 'المكونات', i: 'ings', v: () => head('المكونات', 'new-ing', 'مكوّن') + '<div id="list"></div>', list: lIngs },
@@ -677,8 +781,9 @@
         ${field('تقريب السعر لأقرب', 'step', s.step, { suf: 'دينار' })}${field('سعر ساعة الشغل', 'hour', s.hour, { suf: 'دينار' })}${field('مصاريف عامة (كهربا، إيجار…)', 'ohp', s.ohp, { suf: '%', hint: 'بتنزاد على تكلفة كل صنف.' })}<button class="btn main" data-act="save-set">حفظ</button></section>
       <section class="card"><h2>${ic('cloud')}المزامنة بين الأجهزة</h2>${Sync.on ? `<p id="syncState">${syncText()}</p><div class="code"><bdi dir="ltr">${Sync.pretty()}</bdi></div><p class="note">احتفظ بالرمز: هو مفتاح بياناتك المشفّرة، وبدونه ما بترجع من السحابة. أي حدا معه الرمز بيشوفها وبيعدّلها.</p><div class="row"><button class="btn" data-act="sync-copy">${ic('copy')}انسخ الرمز</button><button class="btn" data-act="sync-now">زامن هلأ</button><button class="btn ghost" data-act="sync-off">وقّفها عالجهاز</button></div>`
         : `<p>بياناتك هلأ على هالجهاز بس. فعّلها عشان تفتحها من الموبايل والكمبيوتر، وبتترفع مشفّرة.</p><div class="row"><button class="btn main" data-act="sync-on">فعّل المزامنة</button><button class="btn" data-act="sync-join">عندي رمز</button></div>`}</section>
+      <section class="card"><h2>هالجهاز</h2><p>${Me.name ? `الاسم: <b>${esc(Me.name)}</b>` : 'لسا بدون اسم.'}</p><p class="note">رقم الجهاز <bdi dir="ltr">${Me.dev}</bdi> (${esc(Me.ua)}). بينكتب مع الاسم جنب كل تسجيل. لو انمسحت بيانات المتصفح بيصير جهاز جديد.</p><div class="row"><button class="btn" data-act="me">${Me.name ? 'غيّر الاسم' : 'اكتب الاسم'}</button><button class="btn" data-act="log">سجل الكتابات</button></div></section>
       <section class="card"><h2>الشكل</h2>${seg('theme', theme(), [['light', 'فاتح'], ['dark', 'داكن'], ['auto', 'مثل الجهاز']])}</section>
-      <section class="card"><h2>نسخة احتياطية</h2><div class="row"><button class="btn" data-act="export">نزّل ملف</button><label class="btn">رجّع من ملف<input type="file" id="imp" accept=".json,application/json" class="vh"></label></div></section>${demoBar()}`;
+      <section class="card"><h2>نسخة احتياطية</h2><div class="row"><button class="btn" data-act="export">نزّل ملف</button><label class="btn">رجّع من ملف<input type="file" id="imp" accept=".json,application/json" class="vh"></label></div></section>${demoBar()}${updated()}`;
   }
   function applyTheme(t, ev) {
     const set = () => {
@@ -716,18 +821,18 @@
       R('do', 'عجينة المعجنات', '🥣', [L('fl', 1000), L('ol', 80, 'ml'), L('ye', 12), L('su', 25)], { kind: 'base', yield: 1650, yunit: 'g' }),
       R('r1', 'معجنة بطاطا', '🥔', [L('do', 1, RC.BATCH, 'r'), L('po', 1200), L('on', 240), L('ol', 90)], { yield: 30, price: 0.35 }), R('r2', 'معجنة سبانخ', '🥬', [L('do', 55, 'g', 'r'), L('sp', 45), L('on', 10), L('ol', 4)], { price: 0.35 }), R('r3', 'معجنة جبنة', '🧀', [L('do', 55, 'g', 'r'), L('ch', 20)], { price: 0.6 }),
       ['offers', { id: k('of'), demo: 1, name: 'دزينة مشكّلة', emoji: '🎁', items: [{ id: k('r1'), qty: 4 }, { id: k('r2'), qty: 4 }, { id: k('r3'), qty: 4 }], extras: [L('bx', 1, 'pc')], price: 4.75 }]
-    ]);
+    ], 'ضاف المثال الجاهز');
   }
   function clearDemo() { // المثال اللي صار داخل بشغلك الحقيقي بيضل
     const keep = new Set(), mark = r => [...(r.lines || []), ...(r.items || []), ...(r.extras || [])].forEach(l => { if (keep.has(l.id)) return; keep.add(l.id); const x = calc.recs.get(l.id); if (x) mark(x); });
     [...calc.live('recs'), ...calc.live('offers')].filter(r => !r.demo).forEach(mark);
-    Store.commit(RC.COLLS.flatMap(c => calc.live(c).filter(x => x.demo && !keep.has(x.id)).map(x => [c, { id: x.id, d: 1 }])).concat(RC.COLLS.flatMap(c => calc.live(c).filter(x => x.demo && keep.has(x.id)).map(({ demo: _, ...x }) => [c, x]))));
+    Store.commit(RC.COLLS.flatMap(c => calc.live(c).filter(x => x.demo && !keep.has(x.id)).map(x => [c, { id: x.id, d: 1 }])).concat(RC.COLLS.flatMap(c => calc.live(c).filter(x => x.demo && keep.has(x.id)).map(({ demo: _, ...x }) => [c, x]))), 'مسح المثال الجاهز');
   }
 
   /* ───── الكبسات ───── */
   const ACT = {
     tab: b => go(b.dataset.v), 'new-ing': () => editIng(), 'edit-ing': b => editIng(b.dataset.id), 'new-rec': () => editRec(), 'new-batch': () => { recKind = 'product'; editRec(); }, 'open-rec': b => openRec(b.dataset.id), 'new-offer': () => calc.live('recs').some(r => r.kind === 'product') ? editOffer() : toast('ضيف أصناف أول، بعدين اجمعها بعرض'), 'open-offer': b => openOffer(b.dataset.id),
-    'new-day': () => editDay(), 'edit-day': b => editDay(b.dataset.id), partners: () => partnersSheet(), mon: b => { moveMonth(+b.dataset.v); draw(); },
+    'new-day': () => editDay(), 'edit-day': b => back ? toast('هالحسبة مسكّرة، للقراءة بس') : editDay(b.dataset.id), 'new-pay': b => editPay(null, b.dataset.id), 'edit-pay': b => back ? toast('هالحسبة مسكّرة، للقراءة بس') : editPay(b.dataset.id), partners: () => partnersSheet(), tally: b => { back += +b.dataset.v; draw(); }, 'new-tally': () => newTally(), 'undo-tally': () => undoTally(), log: () => logSheet(), me: () => meSheet(draw),
     gas: () => gasSheet(), demo: () => { if (save(demo)) { go('recs'); toast('هاي أسعار مثال، غيّرها لأسعارك'); } },
     'demo-clear': async () => { if (await confirmBox('مسح المثال؟', 'شغلك ما بيتأثر، وأي مكوّن مثال داخل بوصفاتك بيضل.', 'امسحه', true)) save(clearDemo); },
     'quick-save': () => editIng(null, { price: quick.p, qty: quick.q, unit: quick.unit }),

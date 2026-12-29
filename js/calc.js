@@ -200,11 +200,38 @@
     cost: items.length && items.every(i => nn(i.cost) && pos(i.qty)) ? items.reduce((s, i) => s + fils(i.cost * i.qty), 0) / 1000 : null
   });
 
+  /* ───── الحسبات: كل تسجيل تابع لحسبة (pid). الأولى اسمها first وما إلها سجل، وكل حسبة جديدة بتسكّر اللي قبلها ───── */
+  const FIRST = 'first', KEEP_MONTHS = 6, MAX_LOG = 3000;
+  function tallies(db) {
+    const l = (db.tals || []).filter(t => !t.d).sort((a, b) => a.s - b.s || (a.id < b.id ? -1 : 1));
+    // نسب الحسبة المسكّرة متثبّتة بسجل اللي بعدها، فتغيير النسبة ما بيلعب بحساب قديم
+    return [{ id: FIRST, s: 0, ra: 0, rb: 0 }, ...l].map((t, i, all) => ({ id: t.id, s: t.s, own: t, end: all[i + 1] ? all[i + 1].s : 0, by: all[i + 1] || null }));
+  }
+  const tallyOf = (db, d, list) => { const t = list || tallies(db); return t.some(x => x.id === d.pid) ? d.pid : (db.tals || []).some(x => x.id === d.pid) ? t[t.length - 1].id : null; };
+  // لكل شريك: اللي ضل من الحسبة اللي قبل + حصته − اللي أخده = الباقي (سالب = أخد زيادة)
+  function balances(tally, days, pays, pctB) {
+    const sh = split(sumDays(days).net, pctB), one = (k, carry) => {
+      const c = fils(carry), s = fils(sh[k]), t = pays.filter(p => p.who === k).reduce((x, p) => x + fils(p.amt), 0);
+      return { carry: c / 1000, share: s / 1000, taken: t / 1000, left: (c + s - t) / 1000 };
+    };
+    return { a: one('a', tally.own.ra), b: one('b', tally.own.rb) };
+  }
+  /* مسح اللي صارله أكثر من 6 شهور: السجل بتاريخه، والمبيعات لما حسبتها تصير مسكّرة من 6 شهور (كلها سوا، عشان ما يضل نص حسبة بمجموع غلط).
+     «هلأ» = آخر كتابة فعلية، فجهاز ساعته غلط وبس بيقرا ما بيمسح إشي. */
+  function prune(db, now) {
+    const newest = COLLS.reduce((m, c) => db[c].reduce((x, r) => Math.max(x, r.u), m), db.settings.u), t = new Date(Math.min(now, newest || now));
+    t.setMonth(t.getMonth() - KEEP_MONTHS);
+    const cut = t.getTime(), list = tallies(db), gone = new Set(list.filter(x => x.end && x.end < cut).map(x => x.id));
+    const keep = d => d.d ? d.u >= cut : (id => id && !gone.has(id))(tallyOf(db, d, list)), days = db.days.filter(keep), pays = db.pays.filter(keep);
+    const log = db.log.filter(l => l.u >= cut).sort((a, b) => b.u - a.u || (a.id < b.id ? -1 : 1)).slice(0, MAX_LOG);
+    return days.length === db.days.length && pays.length === db.pays.length && log.length === db.log.length ? db : { ...db, days, pays, log };
+  }
+
   /* ───── تنظيف أي بيانات جاية من ملف أو من السحابة ───── */
-  const COLLS = ['ings', 'recs', 'offers', 'days'];
+  const COLLS = ['ings', 'recs', 'offers', 'days', 'pays', 'tals', 'log'];
   const ID = /^[a-z0-9]{4,32}$/;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
-  const num = v => nn(v) ? v : null;
+  const num = v => nn(v) ? v : null, fin = v => typeof v === 'number' && isFinite(v) ? v : 0;
   const arr = (v, f) => Array.isArray(v) ? v.slice(0, 300).map(f).filter(Boolean) : [];
   const unit = (v, d) => Object.prototype.hasOwnProperty.call(UNITS, v) ? v : d;
   const cLine = l => l && ID.test(l.id) ? { t: l.t === 'r' ? 'r' : 'i', id: l.id, qty: num(l.qty), unit: l.t === 'r' && l.unit === BATCH ? BATCH : unit(l.unit, 'g') } : null;
@@ -212,8 +239,11 @@
     if (!x || typeof x !== 'object' || !ID.test(x.id)) return null;
     const b = { id: x.id, u: nn(x.u) ? x.u : 0 };
     if (x.d) return { ...b, d: 1 };
-    if (c === 'days') return DATE.test(x.at) ? { ...b, at: x.at, sales: num(x.sales), cost: num(x.cost), other: num(x.other), note: str(x.note, 200),
+    if (c === 'days') return DATE.test(x.at) ? { ...b, at: x.at, pid: ID.test(x.pid) ? x.pid : FIRST, by: str(x.by, 40), cb: str(x.cb, 40), c: nn(x.c) ? x.c : b.u, sales: num(x.sales), cost: num(x.cost), other: num(x.other), note: str(x.note, 200),
       items: arr(x.items, i => i && ID.test(i.id) ? { t: i.t === 'o' ? 'o' : 'r', id: i.id, name: str(i.name, 80) || 'بدون اسم', emoji: str(i.emoji, 12), qty: num(i.qty), price: num(i.price), cost: num(i.cost) } : null) } : null;
+    if (c === 'pays') return DATE.test(x.at) && pos(x.amt) ? { ...b, at: x.at, pid: ID.test(x.pid) ? x.pid : FIRST, who: x.who === 'a' ? 'a' : 'b', amt: x.amt, note: str(x.note, 200), by: str(x.by, 40), cb: str(x.cb, 40), c: nn(x.c) ? x.c : b.u } : null;
+    if (c === 'tals') return { ...b, ra: fin(x.ra), rb: fin(x.rb), s: nn(x.s) ? x.s : b.u, pa: str(x.pa, 40), pb: str(x.pb, 40), pbp: nn(x.pbp) && x.pbp <= 100 ? x.pbp : 20 };
+    if (c === 'log') return { ...b, by: str(x.by, 40), dev: str(x.dev, 8), ua: str(x.ua, 40), tx: str(x.tx, 300) };
     if (x.demo) b.demo = 1;
     b.name = str(x.name, 80) || 'بدون اسم';
     if (c === 'ings') return { ...b, cat: CATS.some(k => k.id === x.cat && k.id !== 'ops') ? x.cat : 'veg', price: num(x.price), qty: num(x.qty), unit: unit(x.unit, 'g'), waste: num(x.waste), gpu: num(x.gpu), gf: x.gf === 'yes' || x.gf === 'no' ? x.gf : '', hist: arr(x.hist, h => h && nn(h.p) && pos(h.q) ? { p: h.p, q: h.q, n: unit(h.n, 'g'), at: nn(h.at) ? h.at : 0 } : null).slice(-20) };
@@ -240,6 +270,6 @@
   }
   const signature = db => JSON.stringify([db.settings, ...COLLS.map(c => [...db[c]].sort((x, y) => x.id < y.id ? -1 : 1))]);
 
-  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, DATE, sumDays, split, soldTotals, clean, merge, signature };
+  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, DATE, sumDays, split, soldTotals, FIRST, balances, tallies, tallyOf, prune, clean, merge, signature };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RC = api;
 })(typeof window !== 'undefined' ? window : globalThis);

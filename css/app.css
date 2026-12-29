@@ -135,3 +135,12 @@ section.card{max-width:760px}.stats{max-width:760px}.stats .card{margin:0}}
 .dayf{margin-top:16px}.nav button span{white-space:nowrap}
 @media (max-width:420px){.nav{inset-inline:8px;padding:5px}.nav button{font-size:.68rem;padding-inline:0}}
 .dayl small.cur,.daysec small.cur{display:inline}.dayl .per,.daysec .per{white-space:nowrap;display:inline}
+.mon b{text-align:center}.mon b small{display:block;font-weight:400}.daybtns{margin:18px 0 6px}.daybtns .btn{flex:1 1 150px}.dayl .who{color:var(--mute);font-size:.78rem;margin-top:2px}
+.logr{padding:10px 0;border-bottom:1px solid var(--line)}.logr>div{display:flex;justify-content:space-between;gap:10px}.logr p{margin:2px 0;overflow-wrap:anywhere}
+.pnl{padding:20px}.pnl .hero-out{font-size:clamp(2.4rem,12vw,3.6rem)}.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 16px}.trio span{font-weight:600}.trio small{display:block;opacity:.85;font-weight:400}
+.part{padding:16px}.pt{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.pt b{font-size:1.15rem;display:block}.pt .left{text-align:end}.pt strong{font-size:1.8rem;line-height:1.2;display:block}.pt.sub{font-size:.88rem;color:var(--mute);margin-bottom:12px}.pt .cur{display:inline}
+.bar{height:8px;border-radius:9px;background:var(--sunk);margin:10px 0 8px;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px;background:var(--good)}
+.bigf .box input{height:60px;font-size:1.6rem;font-weight:700;text-align:center}.two.bigf{grid-template-columns:1fr 1fr}[data-date] .box{margin-bottom:14px}[data-date] .box[hidden]{display:none}[data-all]{margin:-6px 0 16px}
+@media (min-width:900px){.pnl,.part,.dayl{max-width:760px}}
+.pnl small,.pnl .trio .n{color:#fff}.pnl .hero-out .cur{color:inherit}.trio .n{font-size:1.05rem}.upd{text-align:center;margin-top:18px}
+.people{display:grid;gap:8px;margin-bottom:12px}.people button{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 14px;border-radius:18px;background:var(--sunk);text-align:start}.people b{flex:1;font-size:1.1rem;overflow-wrap:anywhere}.people i{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--sumac);color:var(--on-sumac);font-style:normal;font-weight:700}.people [aria-current]{outline:2px solid var(--sumac)}.sheet .btn.wide+.btn.wide{margin-top:10px}
