@@ -27,7 +27,7 @@
     keep();
     return {
       get name() { return m.name || ''; }, get dev() { return m.dev; }, ua: [os, br].filter(Boolean).join(' '),
-      rename(n) { const was = m.name; m.name = String(n).trim().slice(0, 40); keep(); if (was !== m.name) commit([], was ? `غيّر اسم هالجهاز من «${was}» لـ «${m.name}»` : `عرّف هالجهاز باسم «${m.name}»`); }
+      rename(n) { const was = m.name; m.name = String(n).trim().slice(0, 40); keep(); if (was !== m.name) commit([], was ? `بدّل الحساب على هالجهاز من «${was}» لـ «${m.name}»` : `عرّف هالجهاز باسم «${m.name}»`); }
     };
   })();
 

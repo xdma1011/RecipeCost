@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2026-12-29 23:17'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2026-12-29 23:19'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -129,11 +129,11 @@
   function meSheet(after) {
     const known = people();
     let fresh = !known.length;
-    const done = (n, s) => { Me.rename(n); s.close(); toast(`أهلين ${esc(n)}`); if (after) after(); };
+    const done = (n, s) => { const was = Me.name; if (n !== was) Me.rename(n); s.close(); if (n !== was) toast(was ? `صار الحساب ${esc(n)}` : `أهلين ${esc(n)}`); if (after) after(); };
     sheet({
-      title: 'مين إنت؟', cls: 'small',
-      render: () => fresh ? `<label class="fld"><span>اكتب اسمك</span><span class="box"><input data-me maxlength="40" autocomplete="off" enterkeyhint="done"></span><small>بينكتب جنب كل إشي بتسجّله، عشان تعرفوا مين كتب شو.</small></label><button class="btn main wide" data-act="ok">حفظ</button>${known.length ? '<button class="btn wide" data-act="back">رجوع للأسماء</button>' : Sync.on ? '' : '<button class="btn wide" data-act="code">مسجّل من جهاز ثاني؟ ادخل برمز المزامنة</button>'}`
-        : `<p class="note">اختار اسمك، حتى لو سجّلت قبل من تلفون أو متصفح ثاني.</p><div class="people">${known.map(n => `<button type="button" data-act="name" data-v="${esc(n)}" ${n === Me.name ? 'aria-current="true"' : ''}><i>${esc([...n][0])}</i><b>${esc(n)}</b>${n === Me.name ? ic('check') : ic('go')}</button>`).join('')}</div><button class="btn add" data-act="new">${ic('plus')}أنا شخص جديد</button>`,
+      title: Me.name ? 'تبديل الحساب' : 'مين إنت؟', cls: 'small',
+      render: () => fresh ? `<label class="fld"><span>اكتب اسمك</span><span class="box"><input data-me maxlength="40" autocomplete="off" enterkeyhint="done"></span><small>بينكتب جنب كل إشي بتسجّله، عشان تعرفوا مين كتب شو.</small></label><button class="btn main wide" data-act="ok">حفظ</button>${known.length ? '<button class="btn wide" data-act="back">رجوع للأسماء</button>' : Sync.on ? '' : '<button class="btn wide" data-act="code">مسجّلين من قبل؟ ادخل برمز المزامنة</button>'}`
+        : `<p class="note">${Me.name ? `هالجهاز هلأ باسم <b>${esc(Me.name)}</b>. مين رح يسجّل من هلأ؟` : 'اختار اسمك مرة وحدة، وبيضل محفوظ على هالجهاز.'}</p><div class="people">${known.map(n => `<button type="button" data-act="name" data-v="${esc(n)}" ${n === Me.name ? 'aria-current="true"' : ''}><i>${esc([...n][0])}</i><b>${esc(n)}</b>${n === Me.name ? ic('check') : ic('go')}</button>`).join('')}</div><button class="btn add" data-act="new">${ic('plus')}أنا شخص جديد</button>`,
       onAct(a, b, s) {
         if (a === 'name') done(b.dataset.v, s);
         if (a === 'new' || a === 'back') { fresh = a === 'new'; s.draw(); if (fresh) $('[data-me]', s.el).focus(); }
@@ -147,6 +147,8 @@
       }
     });
   }
+  // متصفح جديد: بيسأل أول ما يفتح. بعدها الاسم ثابت لحد «تبديل الحساب»
+  function askMe() { if (!Me.name && !stack.length && (tab === 'days' || people().length)) meSheet(draw); }
   function save(fn) { if (!Me.name) { const b = lastBtn; meSheet(() => { if (b && b.isConnected) b.click(); }); return false; } try { fn(); return true; } catch (e) { console.error(e); toast('ما انحفظ: ذاكرة المتصفح مليانة أو مسكّرة'); return false; } }
 
   /* ───── الحقول ───── */
@@ -259,6 +261,7 @@
     const byDay = [...new Set(list.map(d => d.at))], from = byDay.length ? dateOf(new Date(byDay.at(-1) + 'T12:00').getTime()) : '', empty = !list.length && !pays.length;
     const did = T.last && list.some(d => d.at === today());
     return `<div class="ph"><h1>الأرباح</h1><button class="btn" data-act="log">${ic('find')}السجل</button></div>
+      ${Me.name ? `<div class="mebar"><i>${esc([...Me.name][0])}</i><span>عم تسجّل باسم <b>${esc(Me.name)}</b></span><button class="btn sm" data-act="me">تبديل الحساب</button></div>` : ''}
       ${bk.length > 1 ? `<div class="mon"><button class="ib" data-act="tally" data-v="1" aria-label="الحسبة اللي قبل" ${back >= bk.length - 1 ? 'disabled' : ''}>${ic('go')}</button><b>${T.last ? 'الحسبة الحالية' : 'حسبة مسكّرة'}<small>${T.last ? (from ? `من ${from}` : 'بلّشت من صفر') : `${from ? `من ${from} ` : ''}لـ ${dateOf(T.end)}`}</small></b><button class="ib" data-act="tally" data-v="-1" aria-label="الحسبة اللي بعد" ${back ? '' : 'disabled'}>${ic('go')}</button></div>` : ''}
       <section class="hero pnl"><small>صافي الربح${t.net < 0 ? ' (خسارة)' : ''}</small><div class="hero-out">${t.net < 0 ? '−' : ''}${money(Math.abs(t.net))}</div>
         <div class="trio"><span><small>المبيعات</small>${num(fix(t.sales))}</span><span><small>التكلفة</small>${num(fix(t.cost))}</span><span><small>مصاريف</small>${num(fix(t.other))}</span></div>
@@ -435,7 +438,7 @@
     const p = $('#syncPill'); p.hidden = !Sync.on; p.className = 'ib sync ' + Sync.state; p.innerHTML = ic('cloud'); p.setAttribute('aria-label', syncText());
     const s = $('#syncState'); if (s) s.innerHTML = syncText();
   }
-  function go(t) { tab = t; q = ''; try { sessionStorage.setItem('rc:tab', t); } catch (e) { /* عادي */ } draw(); scrollTo(0, 0); $('#main').classList.remove('in'); void $('#main').offsetWidth; $('#main').classList.add('in'); }
+  function go(t) { tab = t; q = ''; try { sessionStorage.setItem('rc:tab', t); } catch (e) { /* عادي */ } draw(); scrollTo(0, 0); $('#main').classList.remove('in'); void $('#main').offsetWidth; $('#main').classList.add('in'); askMe(); }
 
   const GUESS = [['pack', /علب|كيس|اكياس|كرتون|ورق|تغليف|ستيكر|صحن/], ['flour', /طحين|نشا|خمير|سميد|بيكنج|باودر|شوفان|زانثان|رز|ذره/], ['dairy', /جبن|حليب|لبن|زبد|قشط|بيض|كريم/], ['meat', /لحم|دجاج|جاج|سجق|مرتديلا|تونا|سمك/],
     ['sweet', /سكر|عسل|شوكولا|دبس|فانيلا|كاكاو|تمر/], ['fat', /زيت|سمن|ملح|بهار|فلفل|سماق|زعتر|كمون|سمسم/]];
@@ -779,9 +782,9 @@
       <section class="card"><h2>${ic('flame')}الغاز</h2><p>${g.minute == null ? 'لسا ما عبّيت بيانات الجرة والفرن.' : `ساعة الفرن بتكلّفك ${money(g.minute * 60)}، وبيحرق ${num(trim(g.rate, 3))} كيلو بالساعة.`}</p><button class="btn ${g.minute == null ? 'main' : ''}" data-act="gas">${g.minute == null ? 'عبّي بيانات الجرة' : 'تعديل'}</button></section>
       <section class="card"><h2>الربح والتسعير</h2><div class="two">${field('أقل ربح بترضاه', 'mmin', s.mmin, { suf: '%' })}${field('أعلى ربح', 'mmax', s.mmax, { suf: '%' })}</div><p class="note">النسبة من سعر البيع: ربح 50% يعني اللي بيكلّفك 0.30 بتبيعه 0.60. حدد الأعلى حسب أسعار السوق عندك.</p>
         ${field('تقريب السعر لأقرب', 'step', s.step, { suf: 'دينار' })}${field('سعر ساعة الشغل', 'hour', s.hour, { suf: 'دينار' })}${field('مصاريف عامة (كهربا، إيجار…)', 'ohp', s.ohp, { suf: '%', hint: 'بتنزاد على تكلفة كل صنف.' })}<button class="btn main" data-act="save-set">حفظ</button></section>
-      <section class="card"><h2>${ic('cloud')}المزامنة بين الأجهزة</h2>${Sync.on ? `<p id="syncState">${syncText()}</p><div class="code"><bdi dir="ltr">${Sync.pretty()}</bdi></div><p class="note">احتفظ بالرمز: هو مفتاح بياناتك المشفّرة، وبدونه ما بترجع من السحابة. أي حدا معه الرمز بيشوفها وبيعدّلها.</p><div class="row"><button class="btn" data-act="sync-copy">${ic('copy')}انسخ الرمز</button><button class="btn" data-act="sync-now">زامن هلأ</button><button class="btn ghost" data-act="sync-off">وقّفها عالجهاز</button></div>`
+      <section class="card"><h2>${ic('cloud')}المزامنة بين الأجهزة</h2>${Sync.on ? `<p id="syncState">${syncText()}</p><div class="code"><bdi dir="ltr">${Sync.pretty()}</bdi></div><p class="note">ابعت رابط الدخول للشركاء: بيفتحوه، بيختاروا اسمهم، وبيشوفوا نفس الحساب.</p><p class="note">احتفظ بالرمز: هو مفتاح بياناتك المشفّرة، وبدونه ما بترجع من السحابة. أي حدا معه الرمز أو الرابط بيشوفها وبيعدّلها.</p><div class="row"><button class="btn main" data-act="sync-link">${ic('copy')}انسخ رابط الدخول</button><button class="btn" data-act="sync-copy">${ic('copy')}انسخ الرمز</button><button class="btn" data-act="sync-now">زامن هلأ</button><button class="btn ghost" data-act="sync-off">وقّفها عالجهاز</button></div>`
         : `<p>بياناتك هلأ على هالجهاز بس. فعّلها عشان تفتحها من الموبايل والكمبيوتر، وبتترفع مشفّرة.</p><div class="row"><button class="btn main" data-act="sync-on">فعّل المزامنة</button><button class="btn" data-act="sync-join">عندي رمز</button></div>`}</section>
-      <section class="card"><h2>هالجهاز</h2><p>${Me.name ? `الاسم: <b>${esc(Me.name)}</b>` : 'لسا بدون اسم.'}</p><p class="note">رقم الجهاز <bdi dir="ltr">${Me.dev}</bdi> (${esc(Me.ua)}). بينكتب مع الاسم جنب كل تسجيل. لو انمسحت بيانات المتصفح بيصير جهاز جديد.</p><div class="row"><button class="btn" data-act="me">${Me.name ? 'غيّر الاسم' : 'اكتب الاسم'}</button><button class="btn" data-act="log">سجل الكتابات</button></div></section>
+      <section class="card"><h2>هالجهاز</h2><p>${Me.name ? `الاسم: <b>${esc(Me.name)}</b>` : 'لسا بدون اسم.'}</p><p class="note">رقم الجهاز <bdi dir="ltr">${Me.dev}</bdi> (${esc(Me.ua)}). بينكتب مع الاسم جنب كل تسجيل. لو انمسحت بيانات المتصفح بيصير جهاز جديد.</p><div class="row"><button class="btn" data-act="me">${Me.name ? 'تبديل الحساب' : 'مين إنت؟'}</button><button class="btn" data-act="log">سجل الكتابات</button></div></section>
       <section class="card"><h2>الشكل</h2>${seg('theme', theme(), [['light', 'فاتح'], ['dark', 'داكن'], ['auto', 'مثل الجهاز']])}</section>
       <section class="card"><h2>نسخة احتياطية</h2><div class="row"><button class="btn" data-act="export">نزّل ملف</button><label class="btn">رجّع من ملف<input type="file" id="imp" accept=".json,application/json" class="vh"></label></div></section>${demoBar()}${updated()}`;
   }
@@ -798,14 +801,14 @@
   }
   function joinSheet(preset = '') {
     sheet({
-      title: 'عندي رمز مزامنة', cls: 'small', body: `<label class="fld"><span>الرمز</span><span class="box"><input data-code dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" value="${esc(preset)}"></span><small>اللي على هالجهاز بينضاف للي بالسحابة، وما بينمحى شي.</small></label>`,
-      foot: '<button class="btn main" data-act="join">اربط الجهاز</button>',
+      title: preset ? 'افتح الحساب المشترك' : 'عندي رمز مزامنة', cls: 'small', body: `<label class="fld"><span>الرمز</span><span class="box"><input data-code dir="ltr" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" value="${esc(preset)}"></span><small>اللي على هالجهاز بينضاف للي بالسحابة، وما بينمحى شي.</small></label>`,
+      foot: `<button class="btn main" data-act="join">${preset ? 'افتح' : 'اربط الجهاز'}</button>`,
       async onAct(a, b, s) {
         if (a !== 'join') return;
         const c = $('[data-code]', s.el).value;
         if (!Sync.valid(c)) return toast('الرمز 16 حرف ورقم. تأكد إنك نسخته كامل');
         b.disabled = true; const r = await Sync.join(c); b.disabled = false;
-        if (r === 'ok') { s.close(); toast('انربط الجهاز'); draw(); } else toast(r === 'missing' ? 'ما لقيت بيانات بهالرمز. راجعه حرف حرف' : 'ما زبط الاتصال. تأكد من النت وجرّب كمان مرة');
+        if (r === 'ok') { s.close(); toast('انربط الجهاز'); go('days'); } else toast(r === 'missing' ? 'ما لقيت بيانات بهالرمز. راجعه حرف حرف' : 'ما زبط الاتصال. تأكد من النت وجرّب كمان مرة');
       }
     });
   }
@@ -846,6 +849,7 @@
     },
     'sync-pill': () => { go('set'); Sync.run(); }, 'sync-now': () => Sync.run(), 'sync-join': () => joinSheet(),
     'sync-on': async b => { b.disabled = true; const ok = await Sync.start(); draw(); $('.code').scrollIntoView({ block: 'center' }); toast(ok ? 'تفعّلت. انسخ الرمز واحفظه' : 'ما زبط الاتصال، وبضل أحاول لحالي'); },
+    'sync-link': async () => { try { await navigator.clipboard.writeText(location.href.split('#')[0] + '#join=' + Sync.pretty()); toast('انتسخ الرابط. ابعته للشركاء بس'); } catch (e) { toast('ما زبط النسخ، ابعت الرمز بدله'); } },
     'sync-copy': async () => { try { await navigator.clipboard.writeText(Sync.pretty()); toast('انتسخ الرمز'); } catch (e) { toast('ما زبط النسخ، حدده بإيدك'); } },
     'sync-off': async () => { if (await confirmBox('توقيف المزامنة عالجهاز؟', 'بياناتك بتضل هون وبالسحابة. احفظ الرمز قبل إذا بدك ترجع تربط.', 'وقّفها', true)) { Sync.stop(); draw(); } },
     install: async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; draw(); },
@@ -878,7 +882,14 @@
   addEventListener('appinstalled', () => { installEvt = null; if (tab === 'set') draw(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (theme() === 'auto') applyTheme('auto'); });
 
+  // رابط الدخول: الرمز بعد # فما بينبعت لأي سيرفر، وبينمسح من شريط العنوان
+  const invited = /^#join=([A-Z0-9-]{16,24})$/i.exec(location.hash);
+  if (invited) history.replaceState(null, '', location.pathname + location.search);
+
   applyTheme(theme()); draw();
+  if (invited && Sync.valid(invited[1]) && !Sync.on) joinSheet(invited[1]);
+  else if (invited && Sync.on) go('days');
+  else askMe();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('offline off', e));
   Sync.run();
