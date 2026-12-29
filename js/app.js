@@ -11,6 +11,7 @@
     home: '<path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10M10 19.5v-5h4v5"/>', ings: '<path d="M6 8.5h12l1 11.5H5L6 8.5ZM8 8.5V5.5a4 4 0 0 1 8 0v3M9.5 13.5h5"/>',
     recs: '<path d="M3 16.5C3 10.500 7 6.500 12 6.500s9 4 9 10c0 1-.8 1.500-1.700 1.500H4.700C3.800 18 3 17.500 3 16.500ZM8.500 11.500l1 2M12 10.500v2.200M15.500 11.500l-1 2"/>',
     offers: '<path d="M4 4.500h8l8 8-7.500 7.500-8.500-8v-7.500Z"/><circle cx="8.300" cy="8.800" r="1.300"/>', set: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>',
+    days: '<path d="M4 19.500h16M7 16v-4M12 16V6M17 16v-7"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', moon: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500Z"/>',
     sun: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.200M12 19.300v2.200M2.500 12h2.200M19.300 12h2.200M5.300 5.300l1.500 1.500M17.200 17.200l1.500 1.500M18.700 5.300l-1.500 1.500M6.800 17.200l-1.500 1.500"/>',
     cloud: '<path d="M7 18.500a4.500 4.500 0 0 1-.500-8.950A6 6 0 0 1 18 10.800a3.900 3.900 0 0 1-.500 7.700H7Z"/>', trash: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10.200 10.500v5.500M13.800 10.500v5.500"/>',
@@ -197,11 +198,123 @@
       return `<button class="card prod" data-act="open-offer" data-id="${o.id}">${ring(c.groups, esc(o.emoji))}<span class="grow"><b>${esc(o.name)}</b><small>${c.items.map(i => `${num(i.qty == null ? '؟' : trim(i.qty, 2))} ${esc(i.name)}`).join(' + ')}</small><span class="cost">${money(c.total)}</span>${pill(st)}</span>${pos(o.price) ? `<span class="tag">${num(o.price.toFixed(2))}<small>د.أ</small></span>` : ''}</button>`;
     }).join('')}</div>`;
   }
+  /* ───── الأرباح: تسجيل كل يوم، ومجموع الشهر، وحصة كل شريك ───── */
+  const pad = n => String(n).padStart(2, '0'), today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+  const WEEK = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const monthAr = m => `${MONTHS[+m.slice(5) - 1]} ${num(m.slice(0, 4))}`;
+  const dayAr = d => { const [y, m, n] = d.split('-').map(Number); return `${WEEK[new Date(y, m - 1, n).getDay()]} ${num(n)} ${MONTHS[m - 1]}`; };
+  let mo = today().slice(0, 7);
+  const moveMonth = by => { const [y, m] = mo.split('-').map(Number), d = new Date(y, m - 1 + by, 1); mo = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; };
+  const partners = () => { const s = S(); return [{ name: s.pa || 'الشريك الأول', pct: 100 - s.pbp, k: 'a' }, { name: s.pb || 'الشريك الثاني', pct: s.pbp, k: 'b' }]; };
+  const netTxt = n => n < 0 ? `<span class="red">${money(-n)} خسارة</span>` : `<span class="prof">${money(n)}</span>`;
+  const shares = net => { const sh = RC.split(net, S().pbp); return partners().map(p => ({ ...p, v: sh[p.k] })); };
+  function vDays() {
+    const list = calc.live('days').filter(d => d.at.startsWith(mo)).sort((x, y) => x.at < y.at ? 1 : x.at > y.at ? -1 : y.u - x.u), t = RC.sumDays(list), named = S().pa && S().pb;
+    const byDay = [...new Set(list.map(d => d.at))];
+    return `<div class="ph"><h1>الأرباح</h1><button class="btn main" data-act="new-day">${ic('plus')}سجّل يوم</button></div>
+      <div class="mon"><button class="ib" data-act="mon" data-v="-1" aria-label="الشهر اللي قبل">${ic('go')}</button><b>${monthAr(mo)}</b><button class="ib" data-act="mon" data-v="1" aria-label="الشهر اللي بعد" ${mo >= today().slice(0, 7) ? 'disabled' : ''}>${ic('go')}</button></div>
+      ${named ? '' : `<button class="card gascta" data-act="partners"><span class="blob">${ic('edit')}</span><span><b>اكتب أسماء الشركاء</b><small>النسبة هلأ ${pc(100 - S().pbp)} و${pc(S().pbp)}، وبتقدر تغيّرها.</small></span>${ic('go')}</button>`}
+      ${!list.length ? none('ما في تسجيل بهالشهر', 'آخر كل يوم اكتب كم بعت وكم كلّفك، والباقي بينحسب لحاله.') : `<section class="card pl"><table class="bd"><tbody>
+        <tr><td>المبيعات</td><td>${money(t.sales)}</td></tr><tr><td><b>التكلفة</b><small>لحالها، قبل التقسيم</small></td><td><b>${money(t.cost)}</b></td></tr>${t.other ? `<tr><td>مصاريف ثانية</td><td>${money(t.other)}</td></tr>` : ''}</tbody></table>
+        <div class="net"><small>صافي الربح</small><strong>${netTxt(t.net)}</strong></div></section>
+      ${t.net > 0 ? `<section class="stats">${shares(t.net).map(p => `<div class="card"><small>${esc(p.name)} · ${pc(p.pct)}</small><strong>${money(p.v)}</strong></div>`).join('')}</section>` : `<div class="issue">${ic('warn')}<div><b>ما في ربح ينقسم</b><span>المصروف بهالشهر أكثر من المبيعات أو قدّها.</span></div></div>`}
+      ${byDay.map(a => { const l = list.filter(d => d.at === a), s = RC.sumDays(l); return `<h2 class="sec daysec"><span>${dayAr(a)}</span>${l.length > 1 ? `<span class="per">${netTxt(s.net)}</span>` : ''}</h2><div class="card list dayl">${l.map(d => { const x = RC.sumDays([d]); return `<button data-act="edit-day" data-id="${d.id}"><span class="grow"><b>بعت ${money(x.sales)}</b><small>كلّف ${money(x.cost + x.other)}${d.note ? ` · ${esc(d.note)}` : ''}</small></span><span class="per">${netTxt(x.net)}</span></button>`; }).join('')}</div>`; }).join('')}`}
+      ${named ? `<button class="btn wide" data-act="partners">${ic('edit')}الأسماء والنسب</button>` : ''}`;
+  }
+  function partnersSheet() {
+    const s0 = S();
+    sheet({
+      title: 'الشركاء', cls: 'small',
+      body: `<label class="fld"><span>الشريك الأول</span><span class="box"><input data-n="pa" maxlength="40" value="${esc(s0.pa)}" autocomplete="off"></span><small>بياخد الباقي: <b data-rest>${pc(100 - s0.pbp)}</b></small></label>
+        <label class="fld"><span>الشريك الثاني</span><span class="box"><input data-n="pb" maxlength="40" value="${esc(s0.pb)}" autocomplete="off"></span></label>${field('حصة الشريك الثاني من صافي الربح', 'pbp', s0.pbp, { suf: '%', hint: 'تغيير النسبة بيعيد حساب كل الشهور، حتى القديمة.' })}`,
+      foot: '<button class="btn main" data-act="save">حفظ</button>',
+      onInput(el, s) { if (el.dataset.f === 'pbp') { const v = parseNum(el.value); $('[data-rest]', s.el).innerHTML = v == null || v > 100 ? '—' : pc(100 - v); } },
+      onAct(a, b, s) {
+        if (a !== 'save') return;
+        const v = { pa: $('[data-n=pa]', s.el).value.trim(), pb: $('[data-n=pb]', s.el).value.trim(), pbp: parseNum($('[data-f=pbp]', s.el).value) };
+        if (!v.pa || !v.pb) return toast('اكتب الاسمين');
+        if (v.pbp == null || v.pbp > 100) return toast('النسبة لازم تكون من 0 لـ 100');
+        if (save(() => Store.commit([['settings', v]]))) { s.close(); toast('انحفظ'); }
+      }
+    });
+  }
+  function pickSold(onPick) {
+    let s0 = '';
+    const list = () => {
+      const m = x => norm(x.name).includes(norm(s0.trim())), row = (t, x, cost) => `<button data-act="pick" data-t="${t}" data-id="${x.id}"><span class="em">${esc(x.emoji)}</span><b class="grow">${esc(x.name)}</b><span class="per">${pos(x.price) ? money(x.price) : '<small>بدون سعر</small>'}<small>كلفة ${num(fix(cost))}</small></span></button>`;
+      const a = [...calc.live('offers').filter(m).map(o => row('o', o, calc.offer(o).total)), ...calc.live('recs').filter(r => r.kind === 'product' && m(r)).map(r => row('r', r, calc.recipe(r.id).unit))];
+      return a.length ? `<div class="list">${a.join('')}</div>` : '<p class="note">ما في صنف أو عرض بهالاسم.</p>';
+    };
+    sheet({
+      title: 'شو انباع؟', cls: 'tall', body: `<label class="search">${ic('find')}<input type="search" placeholder="دوّر بالاسم" aria-label="بحث"></label><div data-list>${list()}</div>`,
+      onInput(el, s) { s0 = el.value; $('[data-list]', s.el).innerHTML = list(); },
+      onAct(a, b, s) { if (a === 'pick') { s.close(); onPick(b.dataset.t, b.dataset.id); } }
+    });
+  }
+  function editDay(id) {
+    const old = id && calc.live('days').find(d => d.id === id), d = structuredClone(old || { id: Store.uid(), at: mo === today().slice(0, 7) ? today() : mo + '-01', sales: null, cost: null, other: null, note: '', items: [] }), was = JSON.stringify(d);
+    // الرقم بيتعبّى من الأصناف لحد ما تكتبه بإيدك، وبعدها رقمك هو اللي بيمشي
+    const auto0 = RC.soldTotals(d.items), mine = { sales: d.sales != null && d.sales !== auto0.sales, cost: d.cost != null && d.cost !== auto0.cost };
+    const items = () => d.items.map((it, i) => `<div class="line it" data-i="${i}"><b class="grow"><span class="em">${esc(it.emoji)}</span>${esc(it.name)}</b><span class="lc">${pos(it.price) ? money(it.price) : '<em class="amber">بدون سعر</em>'}</span><span class="step"><button type="button" class="ib" data-act="dec" data-i="${i}" aria-label="نقّص">−</button>${nInput(`items.${i}.qty`, it.qty, 'aria-label="العدد"')}<button type="button" class="ib" data-act="inc" data-i="${i}" aria-label="زيد">+</button></span><button type="button" class="ib" data-act="rm" data-i="${i}" aria-label="شيل">${ic('trash')}</button></div>`).join('');
+    const warn = () => { const bad = d.items.filter(i => i.cost == null).map(i => i.name); return bad.length && !mine.cost ? `<p class="note amber">تكلفة ${esc(bad.join('، '))} ناقصة بالوصفة، فاكتب التكلفة بإيدك.</p>` : ''; };
+    const foot = () => { const t = RC.sumDays([d]); return `<div class="live"><small>صافي الربح</small><strong>${d.sales == null && d.cost == null ? '—' : netTxt(t.net)}</strong>${t.net > 0 ? `<small>${shares(t.net).map(p => `${esc(p.name)} ${num(fix(p.v))}`).join(' · ')}</small>` : ''}</div>`; };
+    const refresh = s => {
+      const t = RC.soldTotals(d.items);
+      ['sales', 'cost'].forEach(k => { if (d.items.length && !mine[k]) { d[k] = t[k]; $(`[data-f=${k}]`, s.el).value = t[k] == null ? '' : trim(t[k], 3); } });
+      $('[data-warn]', s.el).innerHTML = warn(); $('[data-foot]', s.el).innerHTML = foot();
+    };
+    const redraw = s => { $('[data-items]', s.el).innerHTML = items(); refresh(s); };
+    refresh(sheet({
+      title: old ? 'تعديل التسجيل' : 'سجّل يوم', cls: 'tall', dirty: () => JSON.stringify(d) !== was,
+      body: `<label class="fld"><span>التاريخ</span><span class="box"><input type="date" data-at value="${d.at}" max="${today()}"></span></label>
+        <h3>شو انباع؟ (اختياري)</h3><p class="note">اختار الأصناف وعددها، والمبيعات والتكلفة بيتعبّوا لحالهم.</p><div data-items>${items()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف صنف أو عرض</button><div data-warn></div>
+        <div class="two dayf">${field('المبيعات', 'sales', d.sales, { suf: 'دينار', hint: 'كل اللي قبضته.' })}${field('التكلفة', 'cost', d.cost, { suf: 'دينار', hint: 'كلفة اللي انباع، مش كل اللي اشتريته للمخزن.' })}</div>
+        ${field('مصاريف ثانية (اختياري)', 'other', d.other, { suf: 'دينار', hint: 'توصيل أو إعلان مثلاً. بتنخصم قبل التقسيم.' })}
+        <label class="fld"><span>ملاحظة (اختياري)</span><span class="box"><input data-note maxlength="200" value="${esc(d.note)}" autocomplete="off"></span></label>`,
+      foot: `<div data-foot></div>${old ? `<button class="btn ghost" data-act="del" aria-label="حذف">${ic('trash')}</button>` : ''}<button class="btn main" data-act="save">حفظ</button>`,
+      onInput(el, s) {
+        if (el.matches('[data-at]')) { d.at = el.value; return; }
+        if (el.matches('[data-note]')) { d.note = el.value; return; }
+        const f = el.dataset.f; if (!f) return;
+        const [k, i, p] = f.split('.');
+        if (p) d.items[i].qty = parseNum(el.value); else { d[f] = parseNum(el.value); if (f in mine) mine[f] = d[f] != null; }
+        if (p) refresh(s); else { $('[data-warn]', s.el).innerHTML = warn(); $('[data-foot]', s.el).innerHTML = foot(); }
+      },
+      async onAct(a, b, s) {
+        const i = +b.dataset.i;
+        if (a === 'inc' || a === 'dec') { const it = d.items[i]; it.qty = Math.max(1, (it.qty || 0) + (a === 'inc' ? 1 : -1)); $('input', b.parentNode).value = it.qty; refresh(s); }
+        if (a === 'rm') { d.items.splice(i, 1); if (!d.items.length) ['sales', 'cost'].forEach(k => { if (!mine[k]) { d[k] = null; $(`[data-f=${k}]`, s.el).value = ''; } }); redraw(s); }
+        if (a === 'add') {
+          if (!calc.live('offers').length && !calc.live('recs').some(r => r.kind === 'product')) return toast('ما عندك أصناف محسوبة لسا. اكتب المبيعات والتكلفة بإيدك');
+          pickSold((t, x) => {
+            const e = d.items.find(k => k.t === t && k.id === x);
+            if (e) e.qty = (e.qty || 0) + 1;
+            else { const r = t === 'o' ? calc.live('offers').find(o => o.id === x) : calc.recs.get(x), c = t === 'o' ? calc.offer(r) : calc.recipe(x); d.items.push({ t, id: x, name: r.name, emoji: r.emoji, qty: 1, price: pos(r.price) ? r.price : null, cost: c.issues.length ? null : +(t === 'o' ? c.total : c.unit).toFixed(6) }); }
+            redraw(s);
+          });
+        }
+        if (a === 'del' && await confirmBox('حذف هالتسجيل؟', 'رح ينحذف من كل أجهزتك، والشهر بينحسب من جديد.', 'احذف', true)) { if (save(() => Store.del('days', d.id))) { s.close(); toast('انحذف'); } }
+        if (a === 'save') {
+          if (!RC.DATE.test(d.at)) return toast('اختار التاريخ');
+          if (d.at > today()) return toast('التاريخ لسا ما إجا');
+          if (d.items.some(x => !pos(x.qty))) return toast('في صنف بدون عدد');
+          if (d.sales == null) return toast('اكتب المبيعات. لو ما بعت، اكتب 0');
+          if (d.cost == null) return toast('اكتب التكلفة. لو ما في، اكتب 0');
+          d.note = d.note.trim();
+          if (!save(() => Store.put('days', d))) return;
+          mo = d.at.slice(0, 7); s.close(); draw(); toast('انحفظ');
+        }
+      }
+    }));
+  }
+
   const VIEWS = {
     home: { t: 'الرئيسية', i: 'home', v: vHome, after: quickOut },
     ings: { t: 'المكونات', i: 'ings', v: () => head('المكونات', 'new-ing', 'مكوّن') + '<div id="list"></div>', list: lIngs },
     recs: { t: 'الأصناف', i: 'recs', v: () => head('الأصناف', 'new-rec', recKind === 'base' ? 'تحضيرة' : 'صنف') + seg('kind', recKind, [['product', 'للبيع'], ['base', 'تحضيرات (عجينة، حشوة)']]) + '<div id="list"></div>', list: lRecs },
     offers: { t: 'العروض', i: 'offers', v: () => head('العروض', 'new-offer', 'عرض') + '<div id="list"></div>', list: lOffers },
+    days: { t: 'الأرباح', i: 'days', v: vDays },
     set: { t: 'الإعدادات', i: 'set', v: vSet }
   };
   if (!VIEWS[tab]) tab = 'home';
@@ -614,6 +727,7 @@
   /* ───── الكبسات ───── */
   const ACT = {
     tab: b => go(b.dataset.v), 'new-ing': () => editIng(), 'edit-ing': b => editIng(b.dataset.id), 'new-rec': () => editRec(), 'new-batch': () => { recKind = 'product'; editRec(); }, 'open-rec': b => openRec(b.dataset.id), 'new-offer': () => calc.live('recs').some(r => r.kind === 'product') ? editOffer() : toast('ضيف أصناف أول، بعدين اجمعها بعرض'), 'open-offer': b => openOffer(b.dataset.id),
+    'new-day': () => editDay(), 'edit-day': b => editDay(b.dataset.id), partners: () => partnersSheet(), mon: b => { moveMonth(+b.dataset.v); draw(); },
     gas: () => gasSheet(), demo: () => { if (save(demo)) { go('recs'); toast('هاي أسعار مثال، غيّرها لأسعارك'); } },
     'demo-clear': async () => { if (await confirmBox('مسح المثال؟', 'شغلك ما بيتأثر، وأي مكوّن مثال داخل بوصفاتك بيضل.', 'امسحه', true)) save(clearDemo); },
     'quick-save': () => editIng(null, { price: quick.p, qty: quick.q, unit: quick.unit }),

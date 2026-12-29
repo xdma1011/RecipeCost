@@ -180,8 +180,28 @@
     return { ings, recs, live, recipe, draft: r => compute(r, r.id ? [r.id] : []), offer, line: l => line(l, []), uses, affected, reaches };
   }
 
+  /* ───── الأرباح اليومية: كله بالفلس (أعداد صحيحة)، عشان مجموع الحصتين = صافي الربح بالزبط ───── */
+  const fils = n => Math.round((n || 0) * 1000);
+  const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  function sumDays(days) {
+    const t = { sales: 0, cost: 0, other: 0 };
+    days.forEach(d => { for (const k in t) t[k] += fils(d[k]); });
+    const net = t.sales - t.cost - t.other;
+    return { sales: t.sales / 1000, cost: t.cost / 1000, other: t.other / 1000, net: net / 1000 };
+  }
+  // pctB = حصة الشريك الثاني، والأول بياخد الباقي. خسارة = ما في إشي ينقسم
+  function split(net, pctB) {
+    const n = Math.max(0, fils(net)), b = Math.round(n * pctB / 100);
+    return { a: (n - b) / 1000, b: b / 1000 };
+  }
+  // اللي انباع من الأصناف والعروض: السعر والتكلفة متثبّتين من يوم التسجيل، فتغيير سعر مكوّن بعدين ما بيغيّر ربح قديم
+  const soldTotals = items => ({
+    sales: items.length && items.every(i => pos(i.price) && pos(i.qty)) ? items.reduce((s, i) => s + fils(i.price * i.qty), 0) / 1000 : null,
+    cost: items.length && items.every(i => nn(i.cost) && pos(i.qty)) ? items.reduce((s, i) => s + fils(i.cost * i.qty), 0) / 1000 : null
+  });
+
   /* ───── تنظيف أي بيانات جاية من ملف أو من السحابة ───── */
-  const COLLS = ['ings', 'recs', 'offers'];
+  const COLLS = ['ings', 'recs', 'offers', 'days'];
   const ID = /^[a-z0-9]{4,32}$/;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const num = v => nn(v) ? v : null;
@@ -192,6 +212,8 @@
     if (!x || typeof x !== 'object' || !ID.test(x.id)) return null;
     const b = { id: x.id, u: nn(x.u) ? x.u : 0 };
     if (x.d) return { ...b, d: 1 };
+    if (c === 'days') return DATE.test(x.at) ? { ...b, at: x.at, sales: num(x.sales), cost: num(x.cost), other: num(x.other), note: str(x.note, 200),
+      items: arr(x.items, i => i && ID.test(i.id) ? { t: i.t === 'o' ? 'o' : 'r', id: i.id, name: str(i.name, 80) || 'بدون اسم', emoji: str(i.emoji, 12), qty: num(i.qty), price: num(i.price), cost: num(i.cost) } : null) } : null;
     if (x.demo) b.demo = 1;
     b.name = str(x.name, 80) || 'بدون اسم';
     if (c === 'ings') return { ...b, cat: CATS.some(k => k.id === x.cat && k.id !== 'ops') ? x.cat : 'veg', price: num(x.price), qty: num(x.qty), unit: unit(x.unit, 'g'), waste: num(x.waste), gpu: num(x.gpu), gf: x.gf === 'yes' || x.gf === 'no' ? x.gf : '', hist: arr(x.hist, h => h && nn(h.p) && pos(h.q) ? { p: h.p, q: h.q, n: unit(h.n, 'g'), at: nn(h.at) ? h.at : 0 } : null).slice(-20) };
@@ -205,7 +227,7 @@
     db = db && typeof db === 'object' ? db : {};
     const s = db.settings && typeof db.settings === 'object' ? db.settings : {}, out = {};
     COLLS.forEach(c => { const m = new Map(); (Array.isArray(db[c]) ? db[c] : []).forEach(x => { const r = cleanRecord(c, x); if (r) m.set(r.id, r); }); out[c] = [...m.values()]; });
-    out.settings = { u: nn(s.u) ? s.u : 0, ...pct(s), step: pos(s.step) ? s.step : 0.05, hour: num(s.hour), ohp: num(s.ohp),
+    out.settings = { u: nn(s.u) ? s.u : 0, ...pct(s), step: pos(s.step) ? s.step : 0.05, hour: num(s.hour), ohp: num(s.ohp), pa: str(s.pa, 40), pb: str(s.pb, 40), pbp: nn(s.pbp) && s.pbp <= 100 ? s.pbp : 20,
       gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw', 'est'].includes(s.gasMode) ? s.gasMode : 'weigh', gasOven: Object.prototype.hasOwnProperty.call(OVENS, s.gasOven) ? s.gasOven : 'home', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw) };
     return out;
   }
@@ -218,6 +240,6 @@
   }
   const signature = db => JSON.stringify([db.settings, ...COLLS.map(c => [...db[c]].sort((x, y) => x.id < y.id ? -1 : 1))]);
 
-  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, clean, merge, signature };
+  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, DATE, sumDays, split, soldTotals, clean, merge, signature };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RC = api;
 })(typeof window !== 'undefined' ? window : globalThis);
