@@ -69,6 +69,10 @@
     return { kgPrice, rate, minute: kgPrice != null && rate != null ? kgPrice * rate / 60 : null };
   }
 
+  /* كهربا العجانة: قوتها × الوقت × سعر الكيلوواط. بلا أرقام من المستخدم = تقدير لعجانة 20 لتر، وبينعرض إنه تقدير */
+  const MIXER = { kw: 1.1, kwh: 0.15 };
+  const mixer = set => { const kw = pos(set.mixKw) ? set.mixKw : MIXER.kw, kwh = nn(set.kwh) ? set.kwh : MIXER.kwh; return { kw, kwh, est: !pos(set.mixKw) || !nn(set.kwh), minute: kw * kwh / 60 }; };
+
   function Calc(db) {
     const live = c => (db[c] || []).filter(x => !x.d);
     const map = c => new Map(live(c).map(x => [x.id, x]));
@@ -125,8 +129,9 @@
         if (g.minute == null) issues.push('بيانات جرة الغاز ناقصة بالإعدادات');
         if (g.minute != null) gasCost = r.gmins * g.minute * (pos(r.gper) ? y / r.gper : 1);
       }
+      const mixCost = pos(r.kmins) ? r.kmins * mixer(set).minute : 0;
       const mat = lines.reduce((s, l) => s + l.cost, 0);
-      const other = nn(r.other) ? r.other : 0, ops = labor + gasCost + other;
+      const other = nn(r.other) ? r.other : 0, ops = labor + gasCost + mixCost + other;
       if (ops > 0) batchGroups.ops = (batchGroups.ops || 0) + ops;
       const batch = mat + ops;
       // المصاريف العامة بتنحسب مرة وحدة على الصنف النهائي، مش على التحضيرات كمان
@@ -134,12 +139,12 @@
       const groups = {};
       for (const k in batchGroups) groups[k] = batchGroups[k] / y;
       if (over) groups.ops = (groups.ops || 0) + over / y;
-      return { lines, issues, mat, labor, gas: gasCost, other, y, batch, batchGroups, over, total: batch + over, unit: (batch + over) / y, groups, gf: gfOf(lines) };
+      return { lines, issues, mat, labor, gas: gasCost, mixer: mixCost, other, y, batch, batchGroups, over, total: batch + over, unit: (batch + over) / y, groups, gf: gfOf(lines) };
     }
     function recipe(id, path) {
       path = path || [];
       const r = recs.get(id);
-      if (!r) return { lines: [], issues: ['الصنف محذوف'], mat: 0, labor: 0, gas: 0, other: 0, y: 1, batch: 0, batchGroups: {}, over: 0, total: 0, unit: 0, groups: {}, gf: '' };
+      if (!r) return { lines: [], issues: ['الصنف محذوف'], mat: 0, labor: 0, gas: 0, mixer: 0, other: 0, y: 1, batch: 0, batchGroups: {}, over: 0, total: 0, unit: 0, groups: {}, gf: '' };
       if (cache.has(id)) return cache.get(id);
       const res = compute(r, path.concat(id));
       if (!path.length) cache.set(id, res);
@@ -249,7 +254,7 @@
     if (c === 'ings') return { ...b, cat: CATS.some(k => k.id === x.cat && k.id !== 'ops') ? x.cat : 'veg', price: num(x.price), qty: num(x.qty), unit: unit(x.unit, 'g'), waste: num(x.waste), gpu: num(x.gpu), gf: x.gf === 'yes' || x.gf === 'no' ? x.gf : '', hist: arr(x.hist, h => h && nn(h.p) && pos(h.q) ? { p: h.p, q: h.q, n: unit(h.n, 'g'), at: nn(h.at) ? h.at : 0 } : null).slice(-20) };
     b.emoji = str(x.emoji, 12) || '🥟';
     b.price = num(x.price);
-    if (c === 'recs') return { ...b, kind: x.kind === 'base' ? 'base' : 'product', yield: num(x.yield), yunit: unit(x.yunit, 'pc'), lines: arr(x.lines, cLine), mins: num(x.mins), mper: num(x.mper), gmins: num(x.gmins), gper: num(x.gper), other: num(x.other) };
+    if (c === 'recs') return { ...b, kind: x.kind === 'base' ? 'base' : 'product', yield: num(x.yield), yunit: unit(x.yunit, 'pc'), lines: arr(x.lines, cLine), mins: num(x.mins), mper: num(x.mper), gmins: num(x.gmins), gper: num(x.gper), kmins: num(x.kmins), other: num(x.other) };
     return { ...b, items: arr(x.items, i => i && ID.test(i.id) ? { id: i.id, qty: num(i.qty) } : null), extras: arr(x.extras, cLine) };
   }
   const pct = s => nn(s.mmin) && nn(s.mmax) && s.mmin <= s.mmax && s.mmax < 100 ? { mmin: s.mmin, mmax: s.mmax } : { mmin: 40, mmax: 65 };
@@ -258,7 +263,7 @@
     const s = db.settings && typeof db.settings === 'object' ? db.settings : {}, out = {};
     COLLS.forEach(c => { const m = new Map(); (Array.isArray(db[c]) ? db[c] : []).forEach(x => { const r = cleanRecord(c, x); if (r) m.set(r.id, r); }); out[c] = [...m.values()]; });
     out.settings = { u: nn(s.u) ? s.u : 0, ...pct(s), step: pos(s.step) ? s.step : 0.05, hour: num(s.hour), ohp: num(s.ohp), pa: str(s.pa, 40), pb: str(s.pb, 40), pbp: nn(s.pbp) && s.pbp <= 100 ? s.pbp : 20,
-      gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw', 'est'].includes(s.gasMode) ? s.gasMode : 'weigh', gasOven: Object.prototype.hasOwnProperty.call(OVENS, s.gasOven) ? s.gasOven : 'home', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw) };
+      gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw', 'est'].includes(s.gasMode) ? s.gasMode : 'weigh', gasOven: Object.prototype.hasOwnProperty.call(OVENS, s.gasOven) ? s.gasOven : 'home', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw), mixKw: num(s.mixKw), kwh: num(s.kwh) };
     return out;
   }
   // دمج جهازين: لكل سجل، آخر تعديل بيفوز. والتعادل بينحسم بنفس الطريقة على كل الأجهزة
@@ -270,6 +275,6 @@
   }
   const signature = db => JSON.stringify([db.settings, ...COLLS.map(c => [...db[c]].sort((x, y) => x.id < y.id ? -1 : 1))]);
 
-  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, Calc, DATE, sumDays, split, soldTotals, FIRST, balances, tallies, tallyOf, prune, clean, merge, signature };
+  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, mixer, Calc, DATE, sumDays, split, soldTotals, FIRST, balances, tallies, tallyOf, prune, clean, merge, signature };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RC = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2026-12-31 19:25'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2026-12-31 19:33'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -17,7 +17,7 @@
     sun: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.200M12 19.300v2.200M2.500 12h2.200M19.300 12h2.200M5.300 5.300l1.500 1.500M17.200 17.200l1.500 1.500M18.700 5.300l-1.500 1.500M6.800 17.200l-1.500 1.500"/>',
     cloud: '<path d="M7 18.500a4.500 4.500 0 0 1-.500-8.950A6 6 0 0 1 18 10.800a3.900 3.900 0 0 1-.500 7.700H7Z"/>', trash: '<path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 12.500h9l1-12.500M10.200 10.500v5.500M13.800 10.500v5.500"/>',
     copy: '<rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M15.500 8.500V7A2.500 2.500 0 0 0 13 4.500H7A2.500 2.500 0 0 0 4.500 7v6A2.500 2.500 0 0 0 7 15.500h1.500"/>', edit: '<path d="M4.500 19.500l.900-4L16 4.900l3.100 3.100L8.500 18.600l-4 .900ZM13.800 7.100l3.100 3.100"/>',
-    warn: '<path d="M12 4 2.800 19.500h18.400L12 4ZM12 10v4.500M12 17v.200"/>', flame: '<path d="M12 3c.500 3.500 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2.300 1.200-3.700 2.300-5 .300 1.500 1 2.200 1.700 2.500C10.300 8.500 10.500 5.500 12 3Z"/>',
+    warn: '<path d="M12 4 2.800 19.500h18.400L12 4ZM12 10v4.500M12 17v.200"/>', bolt: '<path d="M13 3 5 13.500h6L10.500 21 19 10.500h-6L13 3Z"/>', flame: '<path d="M12 3c.500 3.500 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2.300 1.200-3.700 2.300-5 .300 1.500 1 2.200 1.700 2.500C10.300 8.500 10.500 5.500 12 3Z"/>',
     go: '<path d="m14.500 6-6 6 6 6"/>', find: '<circle cx="10.500" cy="10.500" r="6"/><path d="m15 15 5 5"/>', phone: '<path d="M12 3.500v11M7.500 10.500l4.500 4.500 4.500-4.500M5 19.500h14"/>', check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>'
   };
   const ic = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
@@ -530,13 +530,15 @@
 
   /* ───── نافذة الوصفة ───── */
   function editRec(id, preset) {
-    const old = id && calc.recs.get(id), d = structuredClone(old || { id: Store.uid(), name: '', emoji: '🥟', kind: recKind, yield: null, yunit: recKind === 'base' ? 'g' : 'pc', lines: [], mins: null, mper: null, gmins: null, gper: null, other: null, price: null, ...preset });
+    const old = id && calc.recs.get(id), d = structuredClone(old || { id: Store.uid(), name: '', emoji: '🥟', kind: recKind, yield: null, yunit: recKind === 'base' ? 'g' : 'pc', lines: [], mins: null, mper: null, gmins: null, gper: null, kmins: null, other: null, price: null, ...preset });
     const was = JSON.stringify(d), usedBy = old ? calc.uses('r', id) : { recs: [], offers: [] };
     const U = () => UNITS[d.yunit].ar;
     const yieldBox = () => d.kind === 'base'
       ? `<div class="two">${field('المقادير بتطلّع', 'yield', d.yield, { hint: 'الوزن بعد التحضير، مش مجموع المكونات.' })}<label class="fld"><span>الوحدة</span><span class="box">${unitSel('yunit', d.yunit, Object.keys(UNITS))}</span></label></div>`
       : field('كم حبة طلعت معك؟', 'yield', d.yield, { suf: 'حبة', hint: 'عدّ الحبات السليمة بس، وهيك بتطلع كلفة الحبة بالضبط.' });
     const gasFld = () => `<div class="fld"><span>${ic('flame')}الفرن (اختياري)</span><div class="phrase">الفرن اشتغل ${nInput('gmins', d.gmins, 'aria-label="دقايق الفرن"')} دقيقة لهالمقادير كلها</div><small>احسب التسخين كمان. <button type="button" class="link" data-act="gas">${RC.gas(S()).minute == null ? 'عبّي سعر جرة الغاز مرة وحدة' : 'بيانات الجرة'}</button></small></div>`;
+    const mixCost = () => { const m = RC.mixer(S()); return `${pos(d.kmins) ? `كهربتها ${money(d.kmins * m.minute)}. ` : ''}${m.est ? 'تقدير لعجانة 20 لتر: ' : ''}${num(trim(m.kw, 2))} كيلوواط، والكيلوواط بـ ${money(m.kwh)}.`; };
+    const mixFld = () => `<div class="fld"><span>${ic('bolt')}العجانة (اختياري)</span><div class="phrase">العجانة اشتغلت ${nInput('kmins', d.kmins, 'aria-label="دقايق العجانة"')} دقيقة لهالمقادير كلها</div><small><span data-mixc>${mixCost()}</span> <button type="button" class="link" data-act="mixer">عدّل القوة والسعر</button></small></div>`;
     const times = () => `<div class="fld"><span>الفرن ما بيوسعها كلها مرة وحدة؟</span><div class="phrase">بيوسع ${nInput('gper', d.gper, 'aria-label="كم بيوسع الفرن"')} ${U()} بالمرة</div><small>وقتها دقايق الفرن اللي فوق بتنحسب لخبزة وحدة. اتركها فاضية إذا الدقايق للمقادير كلها.</small></div>
       <div class="fld"><span>الشغل</span><div class="phrase">بـ ${nInput('mins', d.mins, 'aria-label="دقايق الشغل"')} دقيقة بنجهّز ${nInput('mper', d.mper, 'aria-label="كم بنجهز"')} ${U()}</div><small>اترك الخانة الثانية فاضية إذا الدقايق للمقادير كلها. سعر ساعة الشغل من الإعدادات.</small></div>
       ${field('مصروف ثاني على المقادير كلها (اختياري)', 'other', d.other, { suf: 'دينار' })}`;
@@ -552,7 +554,7 @@
       body: `<label class="fld"><span>الاسم</span><span class="box"><input data-f="name" maxlength="80" value="${esc(d.name)}" placeholder="${d.kind === 'base' ? 'عجينة المعجنات' : 'معجنة بطاطا'}" autocomplete="off"></span></label>
         <h3>شو حطيت؟</h3><div data-lines>${lines()}</div><button type="button" class="btn add" data-act="add">${ic('plus')}ضيف مكوّن</button>
         ${calc.live('recs').some(r => r.kind === 'base') ? '<p class="note">عندك عجينة محفوظة؟ ضيفها واختار وحدتها «طبخة كاملة».</p>' : ''}
-        <div data-yield>${yieldBox()}</div><div data-gasf>${gasFld()}</div>
+        <div data-yield>${yieldBox()}</div><div data-gasf>${gasFld()}</div><div data-mixf>${mixFld()}</div>
         <details class="more" ${d.kind === 'base' || pos(d.gper) || pos(d.mins) || pos(d.other) ? 'open' : ''}><summary>تفاصيل أكثر (مش ضرورية)</summary>
         ${emojiRow(d.emoji)}
         ${seg('kind', d.kind, [['product', 'صنف للبيع'], ['base', 'تحضيرة (عجينة، حشوة)']])}
@@ -566,6 +568,7 @@
         else d[f] = f === 'name' || f === 'yunit' ? el.value : parseNum(el.value);
         if (p === 'unit' && el.value === RC.BATCH) { d[k][i].qty = 1; $('input', el.parentNode).value = 1; } // طبخة كاملة = 1 إلا إذا غيّرها
         if (f === 'yunit') $('[data-times]', s.el).innerHTML = times();
+        if (f === 'kmins') $('[data-mixc]', s.el).innerHTML = mixCost();
         refresh(s);
       },
       async onAct(a, b, s) {
@@ -578,6 +581,7 @@
           $('[data-price]', s.el).innerHTML = d.kind === 'product' ? field('سعر بيعك للحبة (اختياري)', 'price', d.price, { suf: 'دينار' }) : ''; refresh(s);
         }
         if (a === 'gas') gasSheet(() => { $('[data-gasf]', s.el).innerHTML = gasFld(); refresh(s); });
+        if (a === 'mixer') mixerSheet(() => { $('[data-mixf]', s.el).innerHTML = mixFld(); refresh(s); });
         if (a === 'rm') { d.lines.splice(+b.dataset.i, 1); redraw(s); }
         if (a === 'add' && !calc.live('ings').length && !calc.live('recs').some(r => r.kind === 'base')) return editIng(null, {}, x => { d.lines.push(newLine('i', x)); redraw(s); focusLast(s); }); // أول مكوّن: بدون قائمة فاضية
         if (a === 'add') pick({ title: 'شو بتحط؟', bases: true, forId: d.id, onPick: (t, x) => { d.lines.push(newLine(t, x)); redraw(s); focusLast(s); } });
@@ -654,7 +658,7 @@
       render() {
         const r = rec(); if (!r) return '<p class="note">هالصنف انحذف.</p>';
         const c = calc.recipe(id), y = c.y, base = r.kind === 'base', bad = c.issues.length;
-        const rows = [...c.lines.map(l => ({ name: l.name, sub: lineQty(l, base ? 1 : y), cost: l.cost / y, issue: l.issue, mark: lineMark(l) })), { name: 'الغاز', cost: c.gas / y }, { name: 'الشغل', cost: c.labor / y }, { name: 'مصروف ثاني', cost: c.other / y }, { name: 'مصاريف عامة', sub: pc(S().ohp || 0), cost: c.over / y }].map(x => ({ mark: dot('ops'), ...x }));
+        const rows = [...c.lines.map(l => ({ name: l.name, sub: lineQty(l, base ? 1 : y), cost: l.cost / y, issue: l.issue, mark: lineMark(l) })), { name: 'الغاز', cost: c.gas / y }, { name: 'كهربا العجانة', cost: c.mixer / y }, { name: 'الشغل', cost: c.labor / y }, { name: 'مصروف ثاني', cost: c.other / y }, { name: 'مصاريف عامة', sub: pc(S().ohp || 0), cost: c.over / y }].map(x => ({ mark: dot('ops'), ...x }));
         // تحضيرة: كم حبة بتطلّع من كل صنف بيستعملها. صنف: كم حبة طلعت الطبخة، وكم بتطلّع كل عجينة داخلة فيه
         const counts = base ? calc.uses('r', id).recs.filter(p => p.kind === 'product').flatMap(p => makes(calc.recipe(p.id)).filter(m => m.id === id).map(m => ({ mark: `<span class="em">${esc(p.emoji)}</span>`, name: p.name, sub: `${qtyTxt(m.each, m.bu)} للحبة`, val: pieces(m.n) })))
           : [...(y > 1 ? [{ name: 'هالطبخة طلّعت', sub: `كلّفت كلها ${money(c.total)}`, val: pieces(y) }] : []), ...makes(c).map(m => ({ mark: lineMark({ t: 'r', id: m.id }), name: `طبخة «${m.name}» الكاملة بتكفّي`, sub: `${qtyTxt(m.each, m.bu)} للحبة`, val: pieces(m.n) }))];
@@ -743,6 +747,21 @@
   }
 
   /* ───── جرة الغاز ───── */
+  function mixerSheet(done) {
+    const d = { mixKw: S().mixKw, kwh: S().kwh }, was = JSON.stringify(d);
+    const out = () => { const m = RC.mixer(d); return `<div><small>كل 10 دقايق</small>${money(m.minute * 10)}</div><div><small>ساعة العجانة</small>${money(m.minute * 60)}</div>${m.est ? '<span class="dim">الخانة الفاضية بتنحسب بالتقدير</span>' : ''}`; };
+    sheet({
+      title: 'العجانة', cls: 'small', dirty: () => JSON.stringify(d) !== was,
+      body: `${field('قوة العجانة', 'mixKw', d.mixKw, { suf: 'كيلوواط', ph: '1.1', hint: 'مكتوبة على لزقة العجانة. لو مكتوبة 1100W اكتب 1.1' })}${field('سعر كيلوواط الكهربا', 'kwh', d.kwh, { suf: 'دينار', ph: '0.15', hint: 'من فاتورة الكهربا: المبلغ ÷ الاستهلاك.' })}<div class="calcbar" data-out aria-live="polite">${out()}</div>`,
+      foot: '<button class="btn main" data-act="save">حفظ</button>',
+      onInput(el, s) { if (el.dataset.f) { d[el.dataset.f] = parseNum(el.value); $('[data-out]', s.el).innerHTML = out(); } },
+      onAct(a, b, s) {
+        if (a !== 'save') return;
+        if (d.mixKw > 50) return toast('القوة بالكيلوواط: 1100W يعني 1.1');
+        if (save(() => Store.commit([['settings', d]]))) { s.close(); toast('انحفظ'); if (done) done(); }
+      }
+    });
+  }
   function gasSheet(done) {
     const keys = ['gasPrice', 'gasKg', 'gasMode', 'gasOven', 'gasA', 'gasB', 'gasM', 'gasH', 'gasKw'], d = Object.fromEntries(keys.map(k => [k, S()[k]]));
     if (RC.gas(d).rate == null && d.gasMode === 'weigh') d.gasMode = 'est'; // أول مرة: التقدير الجاهز، بدون وزن ولا حسابات
@@ -779,6 +798,7 @@
     const s = S(), g = RC.gas(s);
     return `<div class="ph"><h1>الإعدادات</h1></div>
       ${standalone ? '' : `<section class="card"><h2>نزّله على الموبايل</h2>${installEvt ? `<button class="btn main" data-act="install">${ic('phone')}نزّل التطبيق</button>` : `<p>${ios ? 'من سفاري: كبسة المشاركة، بعدين «إضافة إلى الشاشة الرئيسية».' : 'من كروم: القائمة ⋮، بعدين «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'}</p>`}</section>`}
+      <section class="card"><h2>${ic('bolt')}العجانة</h2><p>كل 10 دقايق بتكلّفك ${money(RC.mixer(s).minute * 10)} كهربا${RC.mixer(s).est ? ' (تقدير لعجانة 20 لتر)' : ''}.</p><button class="btn" data-act="mixer">عدّل القوة وسعر الكهربا</button></section>
       <section class="card"><h2>${ic('flame')}الغاز</h2><p>${g.minute == null ? 'لسا ما عبّيت بيانات الجرة والفرن.' : `ساعة الفرن بتكلّفك ${money(g.minute * 60)}، وبيحرق ${num(trim(g.rate, 3))} كيلو بالساعة.`}</p><button class="btn ${g.minute == null ? 'main' : ''}" data-act="gas">${g.minute == null ? 'عبّي بيانات الجرة' : 'تعديل'}</button></section>
       <section class="card"><h2>الربح والتسعير</h2><div class="two">${field('أقل ربح بترضاه', 'mmin', s.mmin, { suf: '%' })}${field('أعلى ربح', 'mmax', s.mmax, { suf: '%' })}</div><p class="note">النسبة من سعر البيع: ربح 50% يعني اللي بيكلّفك 0.30 بتبيعه 0.60. حدد الأعلى حسب أسعار السوق عندك.</p>
         ${field('تقريب السعر لأقرب', 'step', s.step, { suf: 'دينار' })}${field('سعر ساعة الشغل', 'hour', s.hour, { suf: 'دينار' })}${field('مصاريف عامة (كهربا، إيجار…)', 'ohp', s.ohp, { suf: '%', hint: 'بتنزاد على تكلفة كل صنف.' })}<button class="btn main" data-act="save-set">حفظ</button></section>
@@ -836,7 +856,7 @@
   const ACT = {
     tab: b => go(b.dataset.v), 'new-ing': () => editIng(), 'edit-ing': b => editIng(b.dataset.id), 'new-rec': () => editRec(), 'new-batch': () => { recKind = 'product'; editRec(); }, 'open-rec': b => openRec(b.dataset.id), 'new-offer': () => calc.live('recs').some(r => r.kind === 'product') ? editOffer() : toast('ضيف أصناف أول، بعدين اجمعها بعرض'), 'open-offer': b => openOffer(b.dataset.id),
     'new-day': () => editDay(), 'edit-day': b => back ? toast('هالحسبة مسكّرة، للقراءة بس') : editDay(b.dataset.id), 'new-pay': b => editPay(null, b.dataset.id), 'edit-pay': b => back ? toast('هالحسبة مسكّرة، للقراءة بس') : editPay(b.dataset.id), partners: () => partnersSheet(), tally: b => { back += +b.dataset.v; draw(); }, 'new-tally': () => newTally(), 'undo-tally': () => undoTally(), log: () => logSheet(), me: () => meSheet(draw),
-    gas: () => gasSheet(), demo: () => { if (save(demo)) { go('recs'); toast('هاي أسعار مثال، غيّرها لأسعارك'); } },
+    gas: () => gasSheet(), mixer: () => mixerSheet(() => draw()), demo: () => { if (save(demo)) { go('recs'); toast('هاي أسعار مثال، غيّرها لأسعارك'); } },
     'demo-clear': async () => { if (await confirmBox('مسح المثال؟', 'شغلك ما بيتأثر، وأي مكوّن مثال داخل بوصفاتك بيضل.', 'امسحه', true)) save(clearDemo); },
     'quick-save': () => editIng(null, { price: quick.p, qty: quick.q, unit: quick.unit }),
     theme: b => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', b),
