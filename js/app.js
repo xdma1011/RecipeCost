@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2026-12-29 23:19'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2026-12-31 19:25'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -219,7 +219,7 @@
       return `<button class="card prod" data-act="open-rec" data-id="${r.id}">${ring(c.groups, esc(r.emoji))}<span class="grow"><b>${esc(r.name)}</b><span class="cost">${r.kind === 'base' ? baseUnit(r, c) : money(c.unit)}</span>${st ? pill(st) : ''}${rg ? `<small>البيع: ${num(rg.low.toFixed(2))} إلى ${num(rg.high.toFixed(2))} د.أ</small>` : ''}</span>${pos(r.price) && r.kind === 'product' ? `<span class="tag">${num(r.price.toFixed(2))}<small>د.أ</small></span>` : ''}</button>`;
     }).join('')}</div>`;
   }
-  const baseUnit = (r, c) => { const d = UNITS[r.yunit]; return d.dim === 'c' ? `${money(c.unit)}<small>للحبة</small>` : `${money(c.unit / d.f * 1000)}<small>${d.dim === 'w' ? 'للكيلو' : 'للتر'}</small>`; };
+  const baseUnit = (r, c) => { const d = UNITS[r.yunit]; return d.dim === 'c' ? `${money(c.unit)} <small>للحبة</small>` : `${money(c.unit / d.f * 1000)} <small>${d.dim === 'w' ? 'للكيلو' : 'للتر'}</small>`; };
   function lOffers() {
     const all = calc.live('offers').filter(hit);
     if (!all.length) return none(q ? 'ما في عرض بهالاسم' : 'ما في عروض لسا', 'اجمع أصناف مع بعض، وشوف كم بيكلّفك العرض وكم أقل سعر بتقدر تنزله.');
@@ -524,7 +524,7 @@
   const srcOf = l => l.t === 'r' ? calc.recs.get(l.id) : calc.ings.get(l.id);
   const lineUnits = l => { const s = srcOf(l); const u = !s ? [l.unit] : l.t === 'r' ? [...RC.unitsFor({ unit: s.yunit }), RC.BATCH] : RC.unitsFor(s); return u.includes(l.unit) ? u : [...u, l.unit]; };
   const newLine = (t, id) => { const l = { t, id, qty: null, unit: 'g' }, s = srcOf(l); l.unit = { w: 'g', v: 'ml', c: 'pc' }[UNITS[t === 'r' ? s.yunit : s.unit].dim]; if (l.unit === 'pc') l.qty = 1; return l; };
-  const lineRow = (l, i, c, key) => { const s = srcOf(l); return `<div class="line" data-i="${i}"><b class="grow">${l.t === 'r' ? `<span class="em">${esc(s ? s.emoji : '')}</span>` : dot(s ? s.cat : 'ops')}${esc(s ? s.name : 'محذوف')}</b><span class="lc" data-lc>${lc(c)}</span><span class="box">${nInput(`${key}.${i}.qty`, l.qty, 'aria-label="الكمية" placeholder="كم؟"')}${unitSel(`${key}.${i}.unit`, l.unit, lineUnits(l))}</span><button type="button" class="ib" data-act="rm" data-k="${key}" data-i="${i}" aria-label="شيل من الوصفة">${ic('trash')}</button></div>`; };
+  const lineRow = (l, i, c, key) => { const s = srcOf(l); return `<div class="line" data-i="${i}"><b class="grow">${l.t === 'r' ? `<span class="em">${esc(s ? s.emoji : '')}</span>` : dot(s ? s.cat : 'ops')}${esc(s ? s.name : 'محذوف')}</b><span class="lc" data-lc>${lc(c)}</span><span class="box amount"><small>الكمية</small>${nInput(`${key}.${i}.qty`, l.qty, 'aria-label="الكمية" placeholder="كم؟"')}${unitSel(`${key}.${i}.unit`, l.unit, lineUnits(l))}</span><button type="button" class="ib" data-act="rm" data-k="${key}" data-i="${i}" aria-label="شيل من الوصفة">${ic('trash')}</button></div>`; };
   const lc = c => c.issue ? `<em class="amber">${ic('warn')}</em>` : money(c.cost);
   const focusLast = s => { const a = $$('.line input', s.el).at(-1); if (a) { a.focus(); a.select(); a.scrollIntoView({ block: 'center' }); } };
 
