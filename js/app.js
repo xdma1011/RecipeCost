@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2026-12-31 19:38'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2026-12-31 19:40'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -271,7 +271,7 @@
       ${pays.length ? `<h2 class="sec">الدفعات</h2><div class="card list dayl">${pays.map(p => `<button data-act="edit-pay" data-id="${p.id}"><span class="grow"><b>${esc(nm[p.who])}</b><small>${dayAr(p.at)}${p.note ? ` · ${esc(p.note)}` : ''}</small>${who(p)}</span><span class="per">${money(p.amt)}</span></button>`).join('')}</div>` : ''}
       ${byDay.map(a => { const l = list.filter(d => d.at === a), s = RC.sumDays(l); return `<h2 class="sec daysec"><span>${a === today() ? 'اليوم' : dayAr(a)}</span>${l.length > 1 ? `<span class="per">${netTxt(s.net)}</span>` : ''}</h2><div class="card list dayl">${l.map(d => { const x = RC.sumDays([d]); return `<button data-act="edit-day" data-id="${d.id}"><span class="grow"><b>بيع ${money(x.sales)}</b><small>تكلفة ${money(x.cost)}${x.other ? ` · مصاريف ${money(x.other)}` : ''}${d.note ? ` · ${esc(d.note)}` : ''}</small>${who(d)}</span><span class="per">${netTxt(x.net)}</span></button>`; }).join('')}</div>`; }).join('')}
       ${T.last ? `<div class="row daybtns">${named ? `<button class="btn" data-act="partners">${ic('edit')}الأسماء والنسب</button>` : ''}${empty ? (bk.length > 1 || T.id !== RC.FIRST ? '<button class="btn" data-act="undo-tally">ارجع للحسبة اللي قبل</button>' : '') : `<button class="btn" data-act="new-tally">${ic('plus')}ابدأ حسبة جديدة</button>`}</div>` : ''}
-      ${empty ? '' : '<p class="note">الحسبة المسكّرة وسجل الكتابات بينمسحوا لحالهم بعد 6 شهور.</p>'}${updated()}`;
+      ${empty ? '' : '<p class="note">الحسبة المسكّرة وسجل الكتابات بينمسحوا لحالهم بعد 6 شهور.</p>'}`;
   }
   async function newTally() {
     const T = book()[0], s = S(), left = partners().map(p => [p.name, T.bal[p.k].left]).filter(x => x[1]).map(([n, v]) => v > 0 ? `باقي لـ${n} ${fix(v)}` : `${n} ماخد زيادة ${fix(-v)}`).join('، ');
@@ -428,7 +428,7 @@
   function draw() {
     const v = VIEWS[tab];
     $('#nav').innerHTML = Object.entries(VIEWS).map(([k, x]) => `<button data-act="tab" data-v="${k}" ${k === tab ? 'aria-current="page"' : ''}>${ic(x.i)}<span>${x.t}</span></button>`).join('');
-    $('#main').innerHTML = v.v();
+    $('#main').innerHTML = updated() + v.v();
     if (v.list) $('#list').innerHTML = v.list();
     if (v.after) v.after();
     drawTop();
@@ -814,7 +814,7 @@
         : `<p>بياناتك هلأ على هالجهاز بس. فعّلها عشان تفتحها من الموبايل والكمبيوتر، وبتترفع مشفّرة.</p><div class="row"><button class="btn main" data-act="sync-on">فعّل المزامنة</button><button class="btn" data-act="sync-join">عندي رمز</button></div>`}</section>
       <section class="card"><h2>هالجهاز</h2><p>${Me.name ? `الاسم: <b>${esc(Me.name)}</b>` : 'لسا بدون اسم.'}</p><p class="note">رقم الجهاز <bdi dir="ltr">${Me.dev}</bdi> (${esc(Me.ua)}). بينكتب مع الاسم جنب كل تسجيل. لو انمسحت بيانات المتصفح بيصير جهاز جديد.</p><div class="row"><button class="btn" data-act="me">${Me.name ? 'تبديل الحساب' : 'مين إنت؟'}</button><button class="btn" data-act="log">سجل الكتابات</button></div></section>
       <section class="card"><h2>الشكل</h2>${seg('theme', theme(), [['light', 'فاتح'], ['dark', 'داكن'], ['auto', 'مثل الجهاز']])}</section>
-      <section class="card"><h2>نسخة احتياطية</h2><div class="row"><button class="btn" data-act="export">نزّل ملف</button><label class="btn">رجّع من ملف<input type="file" id="imp" accept=".json,application/json" class="vh"></label></div></section>${demoBar()}${updated()}`;
+      <section class="card"><h2>نسخة احتياطية</h2><div class="row"><button class="btn" data-act="export">نزّل ملف</button><label class="btn">رجّع من ملف<input type="file" id="imp" accept=".json,application/json" class="vh"></label></div></section>${demoBar()}`;
   }
   function applyTheme(t, ev) {
     const set = () => {

@@ -144,7 +144,7 @@ section.card{max-width:760px}.stats{max-width:760px}.stats .card{margin:0}
 .bar{height:8px;border-radius:9px;background:var(--sunk);margin:10px 0 8px;overflow:hidden}.bar i{display:block;height:100%;border-radius:9px;background:var(--good)}
 .bigf .box input{height:60px;font-size:1.6rem;font-weight:700;text-align:center}.two.bigf{grid-template-columns:1fr 1fr}[data-date] .box{margin-bottom:14px}[data-date] .box[hidden]{display:none}[data-all]{margin:-6px 0 16px}
 @media (min-width:900px){.pnl,.part,.dayl{max-width:760px}}
-.pnl small,.pnl .trio .n{color:#fff}.pnl .hero-out .cur{color:inherit}.trio .n{font-size:1.05rem}.upd{text-align:center;margin-top:18px}
+.pnl small,.pnl .trio .n{color:#fff}.pnl .hero-out .cur{color:inherit}.trio .n{font-size:1.05rem}.upd{font-size:.8rem;margin:0 0 6px}
 .people{display:grid;gap:8px;margin-bottom:12px}.people button{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 14px;border-radius:18px;background:var(--sunk);text-align:start}.people b{flex:1;font-size:1.1rem;overflow-wrap:anywhere}.people i{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--sumac);color:var(--on-sumac);font-style:normal;font-weight:700}.people [aria-current]{outline:2px solid var(--sumac)}.sheet .btn.wide+.btn.wide{margin-top:10px}
 .mebar{display:flex;align-items:center;gap:10px;margin:-4px 0 14px;font-size:.92rem;max-width:760px}.mebar span{flex:1}.mebar i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--sumac);color:var(--on-sumac);font-style:normal;font-weight:700}
 .list .had b{color:var(--mute)}.added{display:inline-flex;align-items:center;gap:4px;color:var(--mute);font-size:.9rem;font-weight:600}
