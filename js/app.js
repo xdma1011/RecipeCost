@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2026-12-31 19:33'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2026-12-31 19:38'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -502,22 +502,29 @@
   }
 
   /* ───── اختيار مكوّن ───── */
-  function pick({ title, bases, products, forId, onPick }) {
+  // added = سطور الوصفة الحالية: اللي داخل فيها بيبين آخر القائمة «مضاف»، وكبسته بتودّي على سطره بدل ما ينضاف مرتين
+  function pick({ title, bases, products, forId, added = [], onHas, onPick }) {
+    const has = (t, id) => added.some(l => l.t === t && l.id === id);
+    const choose = (t, id) => { if (has(t, id)) { toast('مضاف قبل. عدّل كميته'); onHas(t, id); } else onPick(t, id); };
     let s0 = '';
     const list = () => {
-      const m = x => norm(x.name).includes(norm(s0.trim())), row = (t, x, e, sub) => `<button data-act="pick" data-t="${t}" data-id="${x.id}">${e}<b class="grow">${esc(x.name)}</b><span class="per">${sub}</span></button>`;
-      const R = calc.live('recs').filter(m), a = products ? R.filter(r => r.kind === 'product').map(r => row('r', r, `<span class="em">${esc(r.emoji)}</span>`, money(calc.recipe(r.id).unit))) : [
+      const m = x => norm(x.name).includes(norm(s0.trim())), row = (t, x, e, sub) => ({ on: has(t, x.id), h: `<button data-act="pick" data-t="${t}" data-id="${x.id}" ${has(t, x.id) ? 'class="had"' : ''}>${e}<b class="grow">${esc(x.name)}</b><span class="per">${has(t, x.id) ? `<span class="added">${ic('check')}مضاف</span>` : sub}</span></button>` });
+      const R = calc.live('recs').filter(m), all = products ? R.filter(r => r.kind === 'product').map(r => row('r', r, `<span class="em">${esc(r.emoji)}</span>`, money(calc.recipe(r.id).unit))) : [
         ...(bases ? R.filter(r => r.kind === 'base' && !(forId && calc.reaches(r.id, forId))).map(r => row('r', r, `<span class="em">${esc(r.emoji)}</span>`, baseUnit(r, calc.recipe(r.id)))) : []),
         ...calc.live('ings').filter(m).sort((x, y) => x.name.localeCompare(y.name, 'ar')).map(i => row('i', i, dot(i.cat), perUnit(i)))];
-      return (a.length ? `<div class="list">${a.join('')}</div>` : `<p class="note">${products ? 'ما في أصناف بهالاسم. ضيف الصنف من صفحة الأصناف أول.' : 'مش موجود. ضيفه جديد من تحت.'}</p>`);
+      const a = all.filter(x => !x.on), old = all.filter(x => x.on), box = l => `<div class="list">${l.map(x => x.h).join('')}</div>`;
+      return (all.length ? (a.length ? box(a) : '') + (old.length ? `<h3>مضافة قبل</h3>${box(old)}` : '') : `<p class="note">${products ? 'ما في أصناف بهالاسم. ضيف الصنف من صفحة الأصناف أول.' : 'مش موجود. ضيفه جديد من تحت.'}</p>`);
     };
     sheet({
       title, cls: 'tall', body: `<label class="search">${ic('find')}<input type="search" placeholder="دوّر بالاسم" aria-label="بحث"></label><div data-list>${list()}</div>`,
       foot: products ? '' : `<button class="btn main" data-act="new">${ic('plus')}مكوّن جديد</button>`,
       onInput(el, s) { s0 = el.value; $('[data-list]', s.el).innerHTML = list(); },
       onAct(a, b, s) {
-        if (a === 'pick') { const t = b.dataset.t, id = b.dataset.id; s.close(); onPick(t, id); }
-        if (a === 'new') editIng(null, { name: s0.trim() }, id => { s.close(); onPick('i', id); });
+        if (a === 'pick') { const t = b.dataset.t, id = b.dataset.id; s.close(); choose(t, id); }
+        // نفس الاسم موجود: بنستعمله بدل ما ينعمل مكوّن مكرر
+        const twin = a === 'new' && s0.trim() ? calc.live('ings').find(i => norm(i.name) === norm(s0.trim())) : null;
+        if (twin) { s.close(); choose('i', twin.id); }
+        else if (a === 'new') editIng(null, { name: s0.trim() }, id => { s.close(); onPick('i', id); });
       }
     });
   }
@@ -526,6 +533,7 @@
   const newLine = (t, id) => { const l = { t, id, qty: null, unit: 'g' }, s = srcOf(l); l.unit = { w: 'g', v: 'ml', c: 'pc' }[UNITS[t === 'r' ? s.yunit : s.unit].dim]; if (l.unit === 'pc') l.qty = 1; return l; };
   const lineRow = (l, i, c, key) => { const s = srcOf(l); return `<div class="line" data-i="${i}"><b class="grow">${l.t === 'r' ? `<span class="em">${esc(s ? s.emoji : '')}</span>` : dot(s ? s.cat : 'ops')}${esc(s ? s.name : 'محذوف')}</b><span class="lc" data-lc>${lc(c)}</span><span class="box amount"><small>الكمية</small>${nInput(`${key}.${i}.qty`, l.qty, 'aria-label="الكمية" placeholder="كم؟"')}${unitSel(`${key}.${i}.unit`, l.unit, lineUnits(l))}</span><button type="button" class="ib" data-act="rm" data-k="${key}" data-i="${i}" aria-label="شيل من الوصفة">${ic('trash')}</button></div>`; };
   const lc = c => c.issue ? `<em class="amber">${ic('warn')}</em>` : money(c.cost);
+  const focusLine = (s, list, sel, t, id) => { const a = $('input', $$(sel, s.el)[list.findIndex(l => l.t === t && l.id === id)]); a.scrollIntoView({ block: 'center' }); a.focus(); a.select(); };
   const focusLast = s => { const a = $$('.line input', s.el).at(-1); if (a) { a.focus(); a.select(); a.scrollIntoView({ block: 'center' }); } };
 
   /* ───── نافذة الوصفة ───── */
@@ -584,7 +592,7 @@
         if (a === 'mixer') mixerSheet(() => { $('[data-mixf]', s.el).innerHTML = mixFld(); refresh(s); });
         if (a === 'rm') { d.lines.splice(+b.dataset.i, 1); redraw(s); }
         if (a === 'add' && !calc.live('ings').length && !calc.live('recs').some(r => r.kind === 'base')) return editIng(null, {}, x => { d.lines.push(newLine('i', x)); redraw(s); focusLast(s); }); // أول مكوّن: بدون قائمة فاضية
-        if (a === 'add') pick({ title: 'شو بتحط؟', bases: true, forId: d.id, onPick: (t, x) => { d.lines.push(newLine(t, x)); redraw(s); focusLast(s); } });
+        if (a === 'add') pick({ title: 'شو بتحط؟', bases: true, forId: d.id, added: d.lines, onHas: (t, x) => focusLine(s, d.lines, '[data-lines] .line', t, x), onPick: (t, x) => { d.lines.push(newLine(t, x)); redraw(s); focusLast(s); } });
         if (a === 'save') {
           d.name = d.name.trim();
           if (!d.name) return toast('اكتب اسم الصنف');
@@ -733,7 +741,7 @@
         if (a === 'inc' || a === 'dec') { const it = d.items[i]; it.qty = Math.max(1, (it.qty || 0) + (a === 'inc' ? 1 : -1)); $('input', b.parentNode).value = it.qty; refresh(s); }
         if (a === 'rm') { d[b.dataset.k].splice(i, 1); redraw(s); }
         if (a === 'add') pick({ title: 'أي صنف؟', products: true, onPick: (t, x) => { const e = d.items.find(k => k.id === x); if (e) e.qty = (e.qty || 0) + 1; else d.items.push({ id: x, qty: 1 }); redraw(s); } });
-        if (a === 'addx') pick({ title: 'شو بتضيف؟', bases: true, onPick: (t, x) => { d.extras.push(newLine(t, x)); redraw(s); } });
+        if (a === 'addx') pick({ title: 'شو بتضيف؟', bases: true, added: d.extras, onHas: (t, x) => focusLine(s, d.extras, '[data-ex] .line', t, x), onPick: (t, x) => { d.extras.push(newLine(t, x)); redraw(s); } });
         if (a === 'save') {
           d.name = d.name.trim();
           if (!d.name) return toast('اكتب اسم العرض');
