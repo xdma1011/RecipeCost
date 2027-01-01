@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2026-12-31 19:40'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2027-01-01 12:40'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -914,6 +914,8 @@
   const invited = /^#join=([A-Z0-9-]{16,24})$/i.exec(location.hash);
   if (invited) history.replaceState(null, '', location.pathname + location.search);
 
+  // فات من صفحة «تطبيقاتي»: بنعرضله كبسة الرجوع إلها
+  try { document.getElementById('hubBtn').hidden = sessionStorage.getItem('hub') !== '1'; } catch (e) { /* بدونها */ }
   applyTheme(theme()); draw();
   if (invited && Sync.valid(invited[1]) && !Sync.on) joinSheet(invited[1]);
   else if (invited && Sync.on) go('days');
