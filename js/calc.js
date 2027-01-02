@@ -269,7 +269,7 @@
     COLLS.forEach(c => { const m = new Map(); (Array.isArray(db[c]) ? db[c] : []).forEach(x => { const r = cleanRecord(c, x); if (r) m.set(r.id, r); }); out[c] = [...m.values()]; });
     out.settings = { u: nn(s.u) ? s.u : 0, ...pct(s), step: pos(s.step) ? s.step : 0.05, hour: num(s.hour), ohp: num(s.ohp), pa: str(s.pa, 40), pb: str(s.pb, 40), pbp: nn(s.pbp) && s.pbp <= 100 ? s.pbp : 20,
       gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw', 'est'].includes(s.gasMode) ? s.gasMode : 'weigh', gasOven: Object.prototype.hasOwnProperty.call(OVENS, s.gasOven) ? s.gasOven : 'home', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw), mixKw: num(s.mixKw), kwh: num(s.kwh),
-      fm: s.fm === 'week' ? 'week' : 'once', fo: DATE.test(s.fo) ? s.fo : '', fd: [...new Set(arr(s.fd, d => Number.isInteger(d) && d >= 0 && d <= 6 ? d + 1 : 0))].map(d => d - 1).sort(), fdn: Number.isInteger(s.fdn) && s.fdn >= 0 && s.fdn <= 30 ? s.fdn : 2 };
+      fm: s.fm === 'week' ? 'week' : 'once', fo: DATE.test(s.fo) ? s.fo : '', fd: [...new Set(arr(s.fd, d => Number.isInteger(d) && d >= 0 && d <= 6 ? d + 1 : 0))].map(d => d - 1).sort(), fdn: Number.isInteger(s.fdn) && s.fdn >= 0 && s.fdn <= 30 ? s.fdn : 2, fmax: Number.isInteger(s.fmax) && s.fmax > 0 && s.fmax <= 999 ? s.fmax : null };
     return out;
   }
   // دمج جهازين: لكل سجل، آخر تعديل بيفوز. والتعادل بينحسم بنفس الطريقة على كل الأجهزة
@@ -288,11 +288,11 @@
     isDay: (set, at) => DATE.test(at) && (set.fm === 'week' ? set.fd.includes(new Date(at + 'T00:00:00Z').getUTCDay()) : at === set.fo),
     last: (set, at) => shiftDay(at, -set.fdn), // آخر يوم بينقبل فيه الطلب، وهو داخل
     ok: (set, at, ordered) => Free.isDay(set, at) && ordered <= Free.last(set, at),
-    // أقرب يوم مجاني لسا بيلحقه طلب اليوم، واللي قبله لو تسكّر
-    next(set, now) {
-      if (set.fm !== 'week') return set.fo && Free.ok(set, set.fo, now) ? { at: set.fo, last: Free.last(set, set.fo), closed: '' } : null;
+    // أقرب يوم مجاني لسا بيلحقه طلب اليوم وفيه محل (full = اكتمل عدده)، واللي قبله لو تسكّر
+    next(set, now, full = () => false) {
+      if (set.fm !== 'week') return set.fo && Free.ok(set, set.fo, now) && !full(set.fo) ? { at: set.fo, last: Free.last(set, set.fo), closed: '' } : null;
       let closed = '';
-      for (let n = 0; Free.on(set) && n <= set.fdn + 7; n++) { const at = shiftDay(now, n); if (Free.ok(set, at, now)) return { at, last: Free.last(set, at), closed }; if (Free.isDay(set, at)) closed = at; }
+      for (let n = 0; Free.on(set) && n <= set.fdn + 70; n++) { const at = shiftDay(now, n); if (Free.ok(set, at, now) && !full(at)) return { at, last: Free.last(set, at), closed }; if (!closed && Free.isDay(set, at)) closed = at; }
       return null;
     }
   };

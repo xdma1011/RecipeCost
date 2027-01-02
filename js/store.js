@@ -40,7 +40,8 @@
     if (c === 'log') return '';
     if (c === 'settings') {
       const fr = x => x.fm === 'week' ? 'w' + x.fd : x.fo;
-      if (fr(rec) !== fr(old) || rec.fdn !== old.fdn) return !(rec.fm === 'week' ? rec.fd.length : rec.fo) ? 'وقّف التوصيل المجاني' : rec.fm === 'once' ? `التوصيل المجاني: مرة وحدة يوم ${dm(rec.fo)}، والطلب قبلها بـ${rec.fdn} يوم` : `التوصيل المجاني: كل ${rec.fd.map(d => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d]).join(' و')}، والطلب قبلها بـ${rec.fdn} يوم`;
+      const mx = rec.fmax ? `، والحد ${rec.fmax} طلبيات` : '';
+      if (fr(rec) !== fr(old) || rec.fdn !== old.fdn || rec.fmax !== old.fmax) return !(rec.fm === 'week' ? rec.fd.length : rec.fo) ? 'وقّف التوصيل المجاني' : rec.fm === 'once' ? `التوصيل المجاني: مرة وحدة يوم ${dm(rec.fo)}، والطلب قبلها بـ${rec.fdn} يوم${mx}` : `التوصيل المجاني: كل ${rec.fd.map(d => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d]).join(' و')}، والطلب قبلها بـ${rec.fdn} يوم${mx}`;
       if (rec.pa === old.pa && rec.pb === old.pb && rec.pbp === old.pbp) return bare(rec) === bare(old) ? '' : 'عدّل الإعدادات';
       return `عدّل الشركاء: ${rec.pa} ${n3(100 - rec.pbp)}%، ${rec.pb} ${n3(rec.pbp)}%${old.pbp !== rec.pbp ? ` (كانت ${n3(100 - old.pbp)}% و${n3(old.pbp)}%)` : ''}`;
     }

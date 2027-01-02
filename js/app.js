@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2027-01-02 13:55'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2027-01-02 17:09'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -206,37 +206,43 @@
   /* التوصيل المجاني: يوم ثابت بالأسبوع، وآخر موعد للطلب قبله */
   const Free = RC.Free, before = n => n === 0 ? 'بنفس اليوم' : `قبل ${plural(n, 'يوم', 'يومين', 'أيام', 'يوم')}`;
   const leftTxt = at => { const n = Math.round((Date.parse(at) - Date.parse(today())) / 864e5); return n === 0 ? 'اليوم آخر يوم' : n === 1 ? 'باقي لبكرا' : `باقي ${plural(n, 'يوم', 'يومين', 'أيام', 'يوم')}`; };
+  // اللي خلصت بتضل محسوبة من العدد: أخذت محلها بهاليوم
+  const freeCount = (at, but) => calc.live('orders').filter(o => o.free && o.at === at && o.id !== but).length;
+  const isFull = (at, but) => !!S().fmax && freeCount(at, but) >= S().fmax;
+  const orders = n => plural(n, 'طلبية وحدة', 'طلبيتين', 'طلبيات', 'طلبية');
   function freeCard() {
-    const s = S(), f = Free.next(s, today());
-    if (!f && s.fm === 'once' && s.fo >= today()) return `<section class="card free"><div class="frh">${ic('van')}<div><b>التوصيل المجاني: ${dayAr(s.fo)}</b><p>تسكّر التسجيل. آخر موعد كان ${dayAr(Free.last(s, s.fo))}.</p></div></div><div class="row"><button class="btn" data-act="free">${ic('edit')}تعديل</button></div></section>`;
+    const s = S(), f = Free.next(s, today(), isFull);
+    if (!f && s.fm === 'once' && s.fo >= today()) return `<section class="card free"><div class="frh">${ic('van')}<div><b>التوصيل المجاني: ${dayAr(s.fo)}</b><p>${isFull(s.fo) ? `اكتمل العدد: ${orders(freeCount(s.fo))}.` : `تسكّر التسجيل. آخر موعد كان ${dayAr(Free.last(s, s.fo))}.`}</p></div></div><div class="row"><button class="btn" data-act="free">${ic('edit')}تعديل</button></div></section>`;
     if (!f) return `<button class="card gascta" data-act="free"><span class="blob">${ic('van')}</span><span><b>عندك يوم توصيل مجاني؟</b><small>حدد اليوم، وقبل كم يوم لازم ينطلب.</small></span>${ic('go')}</button>`;
-    const n = current().filter(o => o.free && o.at === f.at).length;
-    return `<section class="card free"><div class="frh">${ic('van')}<div><b>التوصيل المجاني: ${dayAr(f.at)}</b>${s.fm === 'week' ? '<small>كل أسبوع</small>' : ''}<p>آخر موعد للطلب ${dayAr(f.last)} <span class="left">${leftTxt(f.last)}</span></p>${n ? `<small>انسجّل عليه ${plural(n, 'طلبية وحدة', 'طلبيتين', 'طلبيات', 'طلبية')}.</small>` : ''}${f.closed ? `<small>${dayAr(f.closed)} تسكّر تسجيله.</small>` : ''}</div></div>
+    const n = freeCount(f.at);
+    return `<section class="card free"><div class="frh">${ic('van')}<div><b>التوصيل المجاني: ${dayAr(f.at)}</b>${s.fm === 'week' ? '<small>كل أسبوع</small>' : ''}<p>آخر موعد للطلب ${dayAr(f.last)} <span class="left">${leftTxt(f.last)}</span></p>${s.fmax ? `<div class="cap"><div class="bar"><i style="width:${Math.min(100, n / s.fmax * 100).toFixed(1)}%"></i></div><small>انحجز ${num(n + '/' + s.fmax)}، باقي محل لـ${orders(s.fmax - n)}</small></div>` : n ? `<small>انسجّل عليه ${orders(n)}.</small>` : ''}${f.closed ? `<small>${dayAr(f.closed)} ${isFull(f.closed) ? 'اكتمل عدده' : 'تسكّر تسجيله'}.</small>` : ''}</div></div>
       <div class="row"><button class="btn" data-act="free-copy">${ic('copy')}انسخ للزباين</button><button class="btn" data-act="free">${ic('edit')}تعديل</button></div></section>`;
   }
   async function freeCopy() {
-    const f = Free.next(S(), today()); if (!f) return;
+    const f = Free.next(S(), today(), isFull); if (!f) return;
     const plain = h => { const e = document.createElement('i'); e.innerHTML = h; return e.textContent; };
     try { await navigator.clipboard.writeText(`🚚 التوصيل المجاني يوم ${plain(dayAr(f.at))}\nآخر موعد للطلب: ${plain(dayAr(f.last))}`); toast('انتسخت. الصقها بالواتساب'); } catch (e) { toast('ما زبط النسخ'); }
   }
   function freeSheet() {
-    const s0 = S(), d = { fm: s0.fm, fo: s0.fo >= today() ? s0.fo : '', fd: [...s0.fd], fdn: s0.fdn }, was = JSON.stringify(d);
+    const s0 = S(), d = { fm: s0.fm, fo: s0.fo >= today() ? s0.fo : '', fd: [...s0.fd], fdn: s0.fdn, fmax: s0.fmax }, was = JSON.stringify(d);
+    let badMax = false;
     const how = () => d.fm === 'week' ? `<div class="fld"><span>أي يوم بالأسبوع؟</span><div class="chips">${WEEK.map((t, i) => `<button type="button" data-act="wd" data-v="${i}" aria-pressed="${d.fd.includes(i)}">${t}</button>`).join('')}</div><small>بيتكرر كل أسبوع، وبتقدر تختار أكثر من يوم.</small></div>`
       : `<label class="fld"><span>أي يوم؟</span><span class="box"><input type="date" data-fo min="${today()}" value="${d.fo}"></span><small>هاليوم بس، وبعده بيتوقف لحاله.</small></label>`;
     const out = () => { if (!Free.on(d)) return '<span class="dim">اختار اليوم.</span>'; if (d.fdn == null) return '<span class="dim">اكتب عدد الأيام.</span>'; const f = Free.next(d, today()); if (!f) return `<span class="amber">آخر موعد للطلب بيطلع ${dayAr(Free.last(d, d.fo))}، يعني فات. اختار يوم أبعد أو قلل الأيام.</span>`; return `<div><small>اللي بيطلب اليوم</small>مجاني ${dayAr(f.at)}</div><div><small>آخر موعد لهاليوم</small>${dayAr(f.last)}</div>`; };
     sheet({
       title: 'التوصيل المجاني', dirty: () => JSON.stringify(d) !== was,
       body: `${seg('fm', d.fm, [['once', 'مرة وحدة'], ['week', 'دوري كل أسبوع']])}<div data-how>${how()}</div>
-        ${field('لازم ينطلب قبله بكم يوم؟', 'fdn', d.fdn, { suf: 'يوم', hint: 'مثلاً 2: التوصيل الخميس، وآخر موعد للطلب الثلاثاء.' })}<div class="calcbar" data-out aria-live="polite">${out()}</div>`,
+        ${field('لازم ينطلب قبله بكم يوم؟', 'fdn', d.fdn, { suf: 'يوم', hint: 'مثلاً 2: التوصيل الخميس، وآخر موعد للطلب الثلاثاء.' })}${field('أقصى عدد طلبيات باليوم المجاني (اختياري)', 'fmax', d.fmax, { suf: 'طلبية', ph: 'بلا حد', hint: 'لما يكتمل العدد، الطلبية الجديدة بتنحفظ بس مش مجاني.' })}<div class="calcbar" data-out aria-live="polite">${out()}</div>`,
       foot: `${Free.on(s0) ? `<button class="btn" data-act="stop">وقّفه</button>` : ''}<button class="btn main" data-act="save">حفظ</button>`,
-      onInput(el, s) { if (el.matches('[data-fo]')) d.fo = el.value; else if (el.dataset.f === 'fdn') { const n = parseNum(el.value); d.fdn = Number.isInteger(n) && n <= 30 ? n : null; } $('[data-out]', s.el).innerHTML = out(); },
+      onInput(el, s) { if (el.matches('[data-fo]')) d.fo = el.value; else if (el.dataset.f === 'fdn') { const n = parseNum(el.value); d.fdn = Number.isInteger(n) && n <= 30 ? n : null; } else if (el.dataset.f === 'fmax') { const n = parseNum(el.value); badMax = !!el.value.trim() && !(Number.isInteger(n) && n > 0 && n <= 999); d.fmax = el.value.trim() && !badMax ? n : null; } $('[data-out]', s.el).innerHTML = out(); },
       onAct(a, b, s) {
         if (a === 'wd') { const v = +b.dataset.v, on = d.fd.includes(v); d.fd = on ? d.fd.filter(x => x !== v) : [...d.fd, v].sort(); b.setAttribute('aria-pressed', String(!on)); $('[data-out]', s.el).innerHTML = out(); }
         if (a === 'seg') { d.fm = b.dataset.v; setSeg(b); $('[data-how]', s.el).innerHTML = how(); $('[data-out]', s.el).innerHTML = out(); }
-        if (a === 'stop') { if (save(() => Store.commit([['settings', { fm: 'once', fo: '', fd: [] }]]))) { s.close(); draw(); toast('توقّف التوصيل المجاني'); } }
+        if (a === 'stop') { if (save(() => Store.commit([['settings', { fm: 'once', fo: '', fd: [], fmax: null }]]))) { s.close(); draw(); toast('توقّف التوصيل المجاني'); } }
         if (a !== 'save') return;
         if (!Free.on(d)) return toast(d.fm === 'week' ? 'اختار يوم واحد على الأقل' : 'اختار اليوم');
         if (d.fdn == null) return toast('عدد الأيام لازم يكون من 0 لـ 30');
+        if (badMax) return toast('أقصى عدد لازم يكون رقم من 1 لـ 999، أو فاضي بلا حد');
         if (!Free.next(d, today())) return toast('آخر موعد للطلب فات. اختار يوم أبعد أو قلل الأيام');
         if (save(() => Store.commit([['settings', d]]))) { s.close(); draw(); toast('انحفظ يوم التوصيل المجاني'); }
       }
@@ -266,11 +272,12 @@
     const items = () => d.items.map((it, i) => `<div class="line it nocost"><b class="grow"><span class="em">${esc(it.emoji)}</span>${esc(it.name)}</b><span class="step"><button type="button" class="ib" data-act="dec" data-i="${i}" aria-label="نقّص">−</button>${nInput(`items.${i}.qty`, it.qty, 'aria-label="العدد"')}<button type="button" class="ib" data-act="inc" data-i="${i}" aria-label="زيد">+</button></span><button type="button" class="ib" data-act="rm" data-i="${i}" aria-label="شيل">${ic('trash')}</button></div>`).join('');
     const redraw = s => { $('[data-items]', s.el).innerHTML = items(); };
     // الموعد اللي ما تغيّر بيضل على حاله، حتى لو تغيّرت إعدادات اليوم المجاني بعدها. موعد جديد = محسوب من اليوم
-    const isFree = () => old && old.at === d.at ? !!old.free : Free.ok(S(), d.at, today());
+    let asked = false; // كبس «خليها على المجاني» بإيده: بينحسب من جديد حتى لو التاريخ نفسه (فضي محل مثلاً)
+    const isFree = () => old && old.at === d.at && !asked ? !!old.free : Free.ok(S(), d.at, today()) && !isFull(d.at, d.id);
     const freeBox = () => {
-      const f = Free.next(S(), today());
+      const f = Free.next(S(), today(), isFull);
       if (isFree()) return `<p class="frn ok">${ic('check')}<span>توصيل مجاني ${dayAr(d.at)}.</span></p>`;
-      const miss = Free.isDay(S(), d.at) && d.at >= today() ? `<span>فات موعد المجاني ليوم ${dayAr(d.at)}. آخر يوم للطلب كان ${dayAr(Free.last(S(), d.at))}.</span>` : '';
+      const miss = Free.isDay(S(), d.at) && d.at >= today() ? Free.ok(S(), d.at, today()) ? `<span>اكتمل عدد المجاني ليوم ${dayAr(d.at)} (${num(S().fmax)}).</span>` : `<span>فات موعد المجاني ليوم ${dayAr(d.at)}. آخر يوم للطلب كان ${dayAr(Free.last(S(), d.at))}.</span>` : '';
       return f || miss ? `<div class="frn ${miss ? 'no' : ''}">${miss}${f ? `<button type="button" class="btn sm" data-act="to-free" data-v="${f.at}">${ic('van')}<span>خليها على المجاني، ${dayAr(f.at)}</span></button>` : ''}</div>` : '';
     };
     const when = () => dateFld(d.at, true), freeDraw = s => { $('[data-free]', s.el).innerHTML = freeBox(); };
@@ -284,7 +291,7 @@
       async onAct(a, b, s) {
         const i = +b.dataset.i;
         if (a === 'seg') { dateAct(b, d); freeDraw(s); }
-        if (a === 'to-free') { d.at = b.dataset.v; $('[data-when]', s.el).innerHTML = when(); freeDraw(s); }
+        if (a === 'to-free') { asked = true; d.at = b.dataset.v; $('[data-when]', s.el).innerHTML = when(); freeDraw(s); }
         if (a === 'inc' || a === 'dec') { const it = d.items[i]; it.qty = Math.max(1, (it.qty || 0) + (a === 'inc' ? 1 : -1)); $('input', b.parentNode).value = it.qty; }
         if (a === 'rm') { d.items.splice(i, 1); redraw(s); }
         if (a === 'add') pickSold((t, x) => { const e = d.items.find(k => k.id === x), o = calc.live('offers').find(k => k.id === x); if (e) e.qty = (e.qty || 0) + 1; else d.items.push({ id: x, name: o.name, emoji: o.emoji, qty: 1 }); redraw(s); }, { title: 'أي عرض؟', only: true });
