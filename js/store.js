@@ -39,12 +39,14 @@
   function describe(c, old, rec) {
     if (c === 'log') return '';
     if (c === 'settings') {
+      const fr = x => x.fm === 'week' ? 'w' + x.fd : x.fo;
+      if (fr(rec) !== fr(old) || rec.fdn !== old.fdn) return !(rec.fm === 'week' ? rec.fd.length : rec.fo) ? 'وقّف التوصيل المجاني' : rec.fm === 'once' ? `التوصيل المجاني: مرة وحدة يوم ${dm(rec.fo)}، والطلب قبلها بـ${rec.fdn} يوم` : `التوصيل المجاني: كل ${rec.fd.map(d => ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][d]).join(' و')}، والطلب قبلها بـ${rec.fdn} يوم`;
       if (rec.pa === old.pa && rec.pb === old.pb && rec.pbp === old.pbp) return bare(rec) === bare(old) ? '' : 'عدّل الإعدادات';
       return `عدّل الشركاء: ${rec.pa} ${n3(100 - rec.pbp)}%، ${rec.pb} ${n3(rec.pbp)}%${old.pbp !== rec.pbp ? ` (كانت ${n3(100 - old.pbp)}% و${n3(old.pbp)}%)` : ''}`;
     }
     if (c === 'tals') return rec.d ? 'لغى الحسبة الجديدة ورجع للي قبلها' : 'سكّر الحسبة وبدأ حسبة جديدة';
     if (c === 'orders') {
-      const t = o => `«${[o.at && dm(o.at), ...(o.items || []).map(i => `${i.name} × ${n3(i.qty)}`), (o.tx || '').replace(/\s+/g, ' ')].filter(Boolean).join('، ').slice(0, 110)}»`;
+      const t = o => `«${[o.at && dm(o.at), o.free && 'توصيل مجاني', ...(o.items || []).map(i => `${i.name} × ${n3(i.qty)}`), (o.tx || '').replace(/\s+/g, ' ')].filter(Boolean).join('، ').slice(0, 110)}»`;
       if (rec.d) return old && !old.d ? `حذف طلبية ${t(old)}` : '';
       if (!old || old.d) return `سجّل طلبية ${t(rec)}`;
       if (!!old.done !== !!rec.done) return rec.done ? `خلّص طلبية ${t(rec)}` : `رجّع طلبية للحالية ${t(rec)}`;

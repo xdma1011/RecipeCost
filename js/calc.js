@@ -251,7 +251,7 @@
     if (c === 'tals') return { ...b, ra: fin(x.ra), rb: fin(x.rb), s: nn(x.s) ? x.s : b.u, pa: str(x.pa, 40), pb: str(x.pb, 40), pbp: nn(x.pbp) && x.pbp <= 100 ? x.pbp : 20 };
     if (c === 'orders') {
       const tx = str(x.tx, 1000).trim(), items = arr(x.items, i => i && ID.test(i.id) && pos(i.qty) ? { id: i.id, name: str(i.name, 80), emoji: str(i.emoji, 8), qty: i.qty } : null);
-      return tx || items.length ? { ...b, at: DATE.test(x.at) ? x.at : '', tx, items, done: nn(x.done) ? x.done : 0, by: str(x.by, 40), cb: str(x.cb, 40), c: nn(x.c) ? x.c : b.u } : null;
+      return tx || items.length ? { ...b, at: DATE.test(x.at) ? x.at : '', free: x.free && DATE.test(x.at) ? 1 : 0, tx, items, done: nn(x.done) ? x.done : 0, by: str(x.by, 40), cb: str(x.cb, 40), c: nn(x.c) ? x.c : b.u } : null;
     }
     if (c === 'log') return { ...b, by: str(x.by, 40), dev: str(x.dev, 8), ua: str(x.ua, 40), tx: str(x.tx, 300) };
     if (x.demo) b.demo = 1;
@@ -268,7 +268,8 @@
     const s = db.settings && typeof db.settings === 'object' ? db.settings : {}, out = {};
     COLLS.forEach(c => { const m = new Map(); (Array.isArray(db[c]) ? db[c] : []).forEach(x => { const r = cleanRecord(c, x); if (r) m.set(r.id, r); }); out[c] = [...m.values()]; });
     out.settings = { u: nn(s.u) ? s.u : 0, ...pct(s), step: pos(s.step) ? s.step : 0.05, hour: num(s.hour), ohp: num(s.ohp), pa: str(s.pa, 40), pb: str(s.pb, 40), pbp: nn(s.pbp) && s.pbp <= 100 ? s.pbp : 20,
-      gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw', 'est'].includes(s.gasMode) ? s.gasMode : 'weigh', gasOven: Object.prototype.hasOwnProperty.call(OVENS, s.gasOven) ? s.gasOven : 'home', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw), mixKw: num(s.mixKw), kwh: num(s.kwh) };
+      gasPrice: num(s.gasPrice), gasKg: num(s.gasKg), gasMode: ['hours', 'kw', 'est'].includes(s.gasMode) ? s.gasMode : 'weigh', gasOven: Object.prototype.hasOwnProperty.call(OVENS, s.gasOven) ? s.gasOven : 'home', gasA: num(s.gasA), gasB: num(s.gasB), gasM: num(s.gasM), gasH: num(s.gasH), gasKw: num(s.gasKw), mixKw: num(s.mixKw), kwh: num(s.kwh),
+      fm: s.fm === 'week' ? 'week' : 'once', fo: DATE.test(s.fo) ? s.fo : '', fd: [...new Set(arr(s.fd, d => Number.isInteger(d) && d >= 0 && d <= 6 ? d + 1 : 0))].map(d => d - 1).sort(), fdn: Number.isInteger(s.fdn) && s.fdn >= 0 && s.fdn <= 30 ? s.fdn : 2 };
     return out;
   }
   // دمج جهازين: لكل سجل، آخر تعديل بيفوز. والتعادل بينحسم بنفس الطريقة على كل الأجهزة
@@ -280,6 +281,22 @@
   }
   const signature = db => JSON.stringify([db.settings, ...COLLS.map(c => [...db[c]].sort((x, y) => x.id < y.id ? -1 : 1))]);
 
-  const api = { UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, mixer, Calc, DATE, sumDays, split, soldTotals, FIRST, balances, tallies, tallyOf, prune, clean, merge, signature };
+  /* ───── التوصيل المجاني: مرة وحدة بتاريخ (fo)، أو دوري بأيام ثابتة بالأسبوع (fm = week و fd). والطلب لازم يكون قبلها بـ fdn يوم على الأقل. التواريخ نصوص محلية بلا توقيت ───── */
+  const shiftDay = (at, n) => { const d = new Date(at + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const Free = {
+    on: set => set.fm === 'week' ? set.fd.length > 0 : !!set.fo,
+    isDay: (set, at) => DATE.test(at) && (set.fm === 'week' ? set.fd.includes(new Date(at + 'T00:00:00Z').getUTCDay()) : at === set.fo),
+    last: (set, at) => shiftDay(at, -set.fdn), // آخر يوم بينقبل فيه الطلب، وهو داخل
+    ok: (set, at, ordered) => Free.isDay(set, at) && ordered <= Free.last(set, at),
+    // أقرب يوم مجاني لسا بيلحقه طلب اليوم، واللي قبله لو تسكّر
+    next(set, now) {
+      if (set.fm !== 'week') return set.fo && Free.ok(set, set.fo, now) ? { at: set.fo, last: Free.last(set, set.fo), closed: '' } : null;
+      let closed = '';
+      for (let n = 0; Free.on(set) && n <= set.fdn + 7; n++) { const at = shiftDay(now, n); if (Free.ok(set, at, now)) return { at, last: Free.last(set, at), closed }; if (Free.isDay(set, at)) closed = at; }
+      return null;
+    }
+  };
+
+  const api = { Free, UNITS, CATS, COLLS, BATCH, OVENS, parseNum, baseCost, unitsFor, margin, range, gas, mixer, Calc, DATE, sumDays, split, soldTotals, FIRST, balances, tallies, tallyOf, prune, clean, merge, signature };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RC = api;
 })(typeof window !== 'undefined' ? window : globalThis);
