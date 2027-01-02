@@ -44,11 +44,11 @@
     }
     if (c === 'tals') return rec.d ? 'لغى الحسبة الجديدة ورجع للي قبلها' : 'سكّر الحسبة وبدأ حسبة جديدة';
     if (c === 'orders') {
-      const t = o => `«${o.tx.replace(/\s+/g, ' ').slice(0, 90)}»`;
+      const t = o => `«${[o.at && dm(o.at), ...(o.items || []).map(i => `${i.name} × ${n3(i.qty)}`), (o.tx || '').replace(/\s+/g, ' ')].filter(Boolean).join('، ').slice(0, 110)}»`;
       if (rec.d) return old && !old.d ? `حذف طلبية ${t(old)}` : '';
       if (!old || old.d) return `سجّل طلبية ${t(rec)}`;
       if (!!old.done !== !!rec.done) return rec.done ? `خلّص طلبية ${t(rec)}` : `رجّع طلبية للحالية ${t(rec)}`;
-      return old.tx === rec.tx ? '' : `عدّل طلبية: كانت ${t(old)}، صارت ${t(rec)}`;
+      return t(old) === t(rec) ? (bare(old) === bare(rec) ? '' : `عدّل طلبية ${t(rec)}`) : `عدّل طلبية: كانت ${t(old)}، صارت ${t(rec)}`;
     }
     if (c === 'pays') {
       const t = p => `${(p.who === 'a' ? db.settings.pa : db.settings.pb) || 'الشريك'} ${n3(p.amt)} (${dm(p.at)})`;
