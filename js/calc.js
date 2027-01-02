@@ -229,11 +229,12 @@
     const cut = t.getTime(), list = tallies(db), gone = new Set(list.filter(x => x.end && x.end < cut).map(x => x.id));
     const keep = d => d.d ? d.u >= cut : (id => id && !gone.has(id))(tallyOf(db, d, list)), days = db.days.filter(keep), pays = db.pays.filter(keep);
     const log = db.log.filter(l => l.u >= cut).sort((a, b) => b.u - a.u || (a.id < b.id ? -1 : 1)).slice(0, MAX_LOG);
-    return days.length === db.days.length && pays.length === db.pays.length && log.length === db.log.length ? db : { ...db, days, pays, log };
+    const orders = db.orders.filter(o => o.d || o.done ? o.u >= cut : true); // الطلبية اللي لسا ما خلصت ما بتنمسح لحالها أبدًا
+    return days.length === db.days.length && pays.length === db.pays.length && orders.length === db.orders.length && log.length === db.log.length ? db : { ...db, days, pays, orders, log };
   }
 
   /* ───── تنظيف أي بيانات جاية من ملف أو من السحابة ───── */
-  const COLLS = ['ings', 'recs', 'offers', 'days', 'pays', 'tals', 'log'];
+  const COLLS = ['ings', 'recs', 'offers', 'days', 'pays', 'orders', 'tals', 'log'];
   const ID = /^[a-z0-9]{4,32}$/;
   const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
   const num = v => nn(v) ? v : null, fin = v => typeof v === 'number' && isFinite(v) ? v : 0;
@@ -248,6 +249,7 @@
       items: arr(x.items, i => i && ID.test(i.id) ? { t: i.t === 'o' ? 'o' : 'r', id: i.id, name: str(i.name, 80) || 'بدون اسم', emoji: str(i.emoji, 12), qty: num(i.qty), price: num(i.price), cost: num(i.cost) } : null) } : null;
     if (c === 'pays') return DATE.test(x.at) && pos(x.amt) ? { ...b, at: x.at, pid: ID.test(x.pid) ? x.pid : FIRST, who: x.who === 'a' ? 'a' : 'b', amt: x.amt, note: str(x.note, 200), by: str(x.by, 40), cb: str(x.cb, 40), c: nn(x.c) ? x.c : b.u } : null;
     if (c === 'tals') return { ...b, ra: fin(x.ra), rb: fin(x.rb), s: nn(x.s) ? x.s : b.u, pa: str(x.pa, 40), pb: str(x.pb, 40), pbp: nn(x.pbp) && x.pbp <= 100 ? x.pbp : 20 };
+    if (c === 'orders') return str(x.tx, 1000).trim() ? { ...b, tx: str(x.tx, 1000).trim(), done: nn(x.done) ? x.done : 0, by: str(x.by, 40), cb: str(x.cb, 40), c: nn(x.c) ? x.c : b.u } : null;
     if (c === 'log') return { ...b, by: str(x.by, 40), dev: str(x.dev, 8), ua: str(x.ua, 40), tx: str(x.tx, 300) };
     if (x.demo) b.demo = 1;
     b.name = str(x.name, 80) || 'بدون اسم';

@@ -1,7 +1,7 @@
 /* الشاشات. كل نص جاي من المستخدم بيمر على esc قبل ما ينعرض. */
 (function () {
   'use strict';
-  const UPDATED = '2027-01-01 12:40'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
+  const UPDATED = '2027-01-02 12:02'; // آخر تعديل على الكود (بتوقيت عمّان). غيّره مع كل نشر
   const { UNITS, CATS, parseNum } = RC;
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -183,7 +183,7 @@
     const look = prods.map(p => ({ ...p, st: p.c.issues.length ? { k: 'warn', t: 'تكلفة ناقصة' } : status(p.r.price, p.c.unit) })).filter(p => ['bad', 'warn', 'none'].includes(p.st.k)).sort((a, b) => (a.st.m ?? 0) - (b.st.m ?? 0));
     const gasOk = RC.gas(db.settings).minute != null, empty = !calc.live('ings').length && !prods.length;
     const best = [...priced].sort((a, b) => (b.r.price - b.c.unit) - (a.r.price - a.c.unit)).slice(0, 3);
-    return `<section class="hero"><h1>كم بتكلّف الحبة؟</h1>
+    return `${ordersBox()}<section class="hero"><h1>كم بتكلّف الحبة؟</h1>
       <p class="mad">اشتريت ${nInput('q', quick.q, 'aria-label="كمية الشراء"')} ${unitSel('unit', quick.unit, Object.keys(UNITS))} بـ ${nInput('p', quick.p, 'aria-label="سعر الشراء بالدينار"')} دينار، وبحط على الحبة ${nInput('use', quick.use, 'aria-label="الكمية بالحبة"')} ${unitSel('uunit', quick.uunit, RC.unitsFor({ unit: quick.unit }))}</p>
       <div class="hero-out" id="qOut" aria-live="polite"></div>
       <button class="btn on-hero" data-act="quick-save">${ic('plus')}احفظها كمكوّن</button></section>
@@ -195,6 +195,37 @@
       ${best.length ? `<h2 class="sec">أكثر أصناف بتربّح بالحبة</h2><div class="card list">${best.map(p => `<button data-act="open-rec" data-id="${p.r.id}"><span class="em">${esc(p.r.emoji)}</span><b>${esc(p.r.name)}</b><span class="prof">${money(p.r.price - p.c.unit)}</span></button>`).join('')}</div>` : ''}`}
       ${demoBar()}`;
   };
+  /* ───── الطلبيات: كتابة حرة، بلا أصناف ولا حساب. «خلصت» بتشيلها من الحالية وبتضل تحت ───── */
+  let doneOpen = false;
+  function ordersBox() {
+    const all = calc.live('orders'), now = all.filter(o => !o.done).sort((a, b) => b.c - a.c), done = all.filter(o => o.done).sort((a, b) => b.done - a.done);
+    return `<section class="card orders"><div class="oh"><h2>الطلبيات الحالية${now.length ? ` ${num(now.length)}` : ''}</h2><button class="btn main" data-act="new-order">${ic('plus')}طلبية</button></div>
+      ${now.map(o => `<div class="ord"><button class="otx" data-act="edit-order" data-id="${o.id}" aria-label="تعديل الطلبية"><span>${esc(o.tx)}</span><small>${esc(o.cb || 'بدون اسم')} · ${stampAr(o.c)}</small></button><button class="btn sm" data-act="order-done" data-id="${o.id}">${ic('check')}خلصت</button></div>`).join('') || '<p class="note">ما في طلبيات هلق.</p>'}
+      ${done.length ? `<details class="odone" ${doneOpen ? 'open' : ''}><summary>خلصت ${num(done.length)}</summary>${done.slice(0, 30).map(o => `<div class="ord"><div class="otx"><span>${esc(o.tx)}</span><small>خلّصها ${esc(o.by || 'بدون اسم')} · ${stampAr(o.done)}</small></div><button class="btn sm" data-act="order-back" data-id="${o.id}">رجّعها</button></div>`).join('')}</details>` : ''}</section>`;
+  }
+  const order = id => calc.live('orders').find(o => o.id === id);
+  function setDone(id, on) {
+    const o = order(id); if (!o) return;
+    if (save(() => Store.put('orders', { ...o, done: on ? Date.now() : 0 }))) toast(on ? 'خلصت. بتلاقيها تحت «خلصت»' : 'رجعت للطلبيات الحالية');
+  }
+  function editOrder(id) {
+    const old = id && order(id); if (id && !old) return;
+    let tx = old ? old.tx : '';
+    sheet({
+      title: old ? 'تعديل الطلبية' : 'طلبية جديدة', cls: 'small', dirty: () => tx.trim() !== (old ? old.tx : ''),
+      body: `<label class="fld"><span>شو الطلبية؟</span><span class="box"><textarea data-tx rows="6" maxlength="1000" placeholder="مثلاً: أم محمد&#10;دزينة جبنة ودزينة زعتر&#10;بكرا الساعة 5">${esc(tx)}</textarea></span><small>اكتبها زي ما بدك: لمين، شو بدهم، وإيمتى.</small></label>`,
+      foot: `${old ? `<button class="btn ghost" data-act="del" aria-label="حذف">${ic('trash')}</button>` : ''}<button class="btn main" data-act="save">حفظ</button>`,
+      onInput(el) { tx = el.value; },
+      async onAct(a, b, s) {
+        if (a === 'del' && await confirmBox('حذف الطلبية؟', 'لو خلصت، اكبس «خلصت» أحسن من الحذف.', 'احذف', true)) { if (save(() => Store.del('orders', old.id))) { s.close(); toast('انحذفت'); } }
+        if (a !== 'save') return;
+        if (!tx.trim()) return toast('اكتب الطلبية');
+        if (old && old.tx === tx.trim()) return s.close();
+        if (save(() => Store.put('orders', { ...(old && order(old.id) || { id: Store.uid(), done: 0 }), tx: tx.trim() }))) { s.close(); toast('انحفظت الطلبية'); }
+      }
+    });
+    if (!old) $('dialog[open]:last-of-type textarea').focus();
+  }
   const demoBar = () => RC.COLLS.some(c => calc.live(c).some(x => x.demo)) ? `<div class="card demo"><span>في بيانات مثال، وأسعارها من عندي مش حقيقية.</span><button class="btn sm" data-act="demo-clear">امسح المثال</button></div>` : '';
 
   /* ───── القوائم ───── */
@@ -864,6 +895,7 @@
   const ACT = {
     tab: b => go(b.dataset.v), 'new-ing': () => editIng(), 'edit-ing': b => editIng(b.dataset.id), 'new-rec': () => editRec(), 'new-batch': () => { recKind = 'product'; editRec(); }, 'open-rec': b => openRec(b.dataset.id), 'new-offer': () => calc.live('recs').some(r => r.kind === 'product') ? editOffer() : toast('ضيف أصناف أول، بعدين اجمعها بعرض'), 'open-offer': b => openOffer(b.dataset.id),
     'new-day': () => editDay(), 'edit-day': b => back ? toast('هالحسبة مسكّرة، للقراءة بس') : editDay(b.dataset.id), 'new-pay': b => editPay(null, b.dataset.id), 'edit-pay': b => back ? toast('هالحسبة مسكّرة، للقراءة بس') : editPay(b.dataset.id), partners: () => partnersSheet(), tally: b => { back += +b.dataset.v; draw(); }, 'new-tally': () => newTally(), 'undo-tally': () => undoTally(), log: () => logSheet(), me: () => meSheet(draw),
+    'new-order': () => editOrder(), 'edit-order': b => editOrder(b.dataset.id), 'order-done': b => setDone(b.dataset.id, true), 'order-back': b => { doneOpen = true; setDone(b.dataset.id, false); },
     gas: () => gasSheet(), mixer: () => mixerSheet(() => draw()), demo: () => { if (save(demo)) { go('recs'); toast('هاي أسعار مثال، غيّرها لأسعارك'); } },
     'demo-clear': async () => { if (await confirmBox('مسح المثال؟', 'شغلك ما بيتأثر، وأي مكوّن مثال داخل بوصفاتك بيضل.', 'امسحه', true)) save(clearDemo); },
     'quick-save': () => editIng(null, { price: quick.p, qty: quick.q, unit: quick.unit }),

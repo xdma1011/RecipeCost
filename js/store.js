@@ -43,6 +43,13 @@
       return `عدّل الشركاء: ${rec.pa} ${n3(100 - rec.pbp)}%، ${rec.pb} ${n3(rec.pbp)}%${old.pbp !== rec.pbp ? ` (كانت ${n3(100 - old.pbp)}% و${n3(old.pbp)}%)` : ''}`;
     }
     if (c === 'tals') return rec.d ? 'لغى الحسبة الجديدة ورجع للي قبلها' : 'سكّر الحسبة وبدأ حسبة جديدة';
+    if (c === 'orders') {
+      const t = o => `«${o.tx.replace(/\s+/g, ' ').slice(0, 90)}»`;
+      if (rec.d) return old && !old.d ? `حذف طلبية ${t(old)}` : '';
+      if (!old || old.d) return `سجّل طلبية ${t(rec)}`;
+      if (!!old.done !== !!rec.done) return rec.done ? `خلّص طلبية ${t(rec)}` : `رجّع طلبية للحالية ${t(rec)}`;
+      return old.tx === rec.tx ? '' : `عدّل طلبية: كانت ${t(old)}، صارت ${t(rec)}`;
+    }
     if (c === 'pays') {
       const t = p => `${(p.who === 'a' ? db.settings.pa : db.settings.pb) || 'الشريك'} ${n3(p.amt)} (${dm(p.at)})`;
       if (rec.d) return old && !old.d ? `حذف دفعة ${t(old)}` : '';
@@ -67,7 +74,7 @@
     changes.forEach(([c, r]) => {
       if (c === 'settings') { next.settings = { ...db.settings, ...r, u: stamp(db.settings) }; said.push(describe(c, db.settings, next.settings)); return; }
       const old = next[c].find(x => x.id === r.id), rec = { ...r, u: stamp(old) };
-      if ((c === 'days' || c === 'pays') && !r.d && !note) { rec.by = Me.name; rec.cb = old && !old.d ? old.cb : Me.name; rec.c = old && !old.d ? old.c : rec.u; }
+      if (['days', 'pays', 'orders'].includes(c) && !r.d && !note) { rec.by = Me.name; rec.cb = old && !old.d ? old.cb : Me.name; rec.c = old && !old.d ? old.c : rec.u; }
       said.push(describe(c, old, rec));
       next[c] = old ? next[c].map(x => x.id === r.id ? rec : x) : [...next[c], rec];
     });

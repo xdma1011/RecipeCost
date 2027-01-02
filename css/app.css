@@ -149,3 +149,7 @@ section.card{max-width:760px}.stats{max-width:760px}.stats .card{margin:0}
 .mebar{display:flex;align-items:center;gap:10px;margin:-4px 0 14px;font-size:.92rem;max-width:760px}.mebar span{flex:1}.mebar i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--sumac);color:var(--on-sumac);font-style:normal;font-weight:700}
 .list .had b{color:var(--mute)}.added{display:inline-flex;align-items:center;gap:4px;color:var(--mute);font-size:.9rem;font-weight:600}
 a.ib{display:grid;place-items:center;color:inherit}a.ib[hidden]{display:none}
+.orders{margin-bottom:14px}.oh{display:flex;align-items:center;justify-content:space-between;gap:10px}.oh h2{margin:0}.orders .note{margin:10px 0 0}
+.ord{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.ord .btn{flex:none}.otx{flex:1;min-width:0;text-align:start;padding:4px 0;border-radius:10px}.otx span{display:block;white-space:pre-line;overflow-wrap:anywhere;font-weight:600;line-height:1.6}.otx small{display:block}
+.odone{margin-top:12px}.odone summary{cursor:pointer;line-height:44px;color:var(--mute);font-weight:600}.odone .otx span{font-weight:400;color:var(--mute)}
+.box textarea{flex:1;min-width:0;width:100%;border:0;background:none;color:inherit;font:inherit;padding:12px 14px;outline:0;resize:vertical;line-height:1.7}
